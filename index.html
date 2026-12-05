@@ -231,7 +231,9 @@ function syncLocal(){for(const c of COLS)S[c]=Object.entries(L[c]).map(([id,v])=
   S.est=Object.entries(L.est).map(([id,v])=>({id,...v}));S.estLed=Object.entries(L.ledger).map(([id,v])=>({id,...v}));
   S.memos=Object.entries(L.memos).map(([id,v])=>({id,...v})).sort((a,b)=>b.at-a.at).slice(0,30);
   S.checks=Object.entries(L.checks).map(([id,v])=>({id,...v})).filter(c=>c.date===S.today);
-  S.stockDoc=L.stock[S.today]||{};S.cfg=L.cfg;render()}
+  if(L.stock[S.today]){S.stockDoc=L.stock[S.today];S.stockFrom=null}else{const k=Object.keys(L.stock).filter(d=>d<S.today).sort().pop();S.stockDoc=k?{c:L.stock[k].c||{},s:L.stock[k].s||{}}:{};S.stockFrom=k||null}S.cfg=L.cfg;render()}
+/* 오늘 재고 기록이 아직 없으면 가장 최근 날짜 값을 이어서 보여줘요 (날이 바뀌어도 남은 수량이 사라지지 않게) */
+async function prevStock(day){const d0=new Date(day+'T00:00');for(let i=1;i<=31;i++){const k=dkey(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()-i));try{const d=await db.collection('stock').doc(k).get();if(d.exists)return{day:k,d:d.data()}}catch(e){return null}}return null}
 async function put(col,id,body){
   if(db){try{await db.collection(col).doc(id).set(body);return true}catch(e){fail(e);return false}}
   L[col][id]=body;lsSave();syncLocal();return true}
@@ -255,7 +257,7 @@ function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger'),s=>{S.
 function unsubAdmin(){for(const k of [...ADMIN_COLS,'wages','ledger','reports','estLed'])if(subs[k]){subs[k]();delete subs[k]}S.recipes=[];S.est=[];S.estLed=[];S.wages={};S.ledger=[];S.reports=[]}
 function subDay(){if(!db)return syncLocal();
   listen('checks',db.collection('checks').where('date','==',S.today),s=>{S.checks=docs(s);render()});
-  listen('stock',db.collection('stock').doc(S.today),s=>{S.stockDoc=s.exists?s.data():{};render()});
+  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;render();return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;render()});
   listen('memos',db.collection('memos').orderBy('at','desc').limit(30),s=>{S.memos=docs(s);render()})}
 async function boot(){
   let api=null;const fc=window.FIREBASE_CONFIG;
@@ -494,7 +496,7 @@ function orderBase(){
     <span class="need ${n||r?'y':'z'}" data-a="editMin" data-id="${esc(o.id)}" style="cursor:pointer" title="발주 기준 바꾸기">${n?'발주':r?'보고':v!==''?'OK':'–'}</span>${S.mgr?`<button class="ghost" data-a="editOrder" data-id="${esc(o.id)}">수정</button>`:''}</div>`}).join('')}</div>`}).join('');
   return `<input class="search" id="q" placeholder="품목 찾기" value="${esc(S.q)}">
   <div class="tabs">${[{id:'전체',name:'전체'},...gs].map(g=>`<button class="${g.id===S.grp?'on':''}" data-a="grp" data-c="${esc(g.id)}">${esc(g.name)}</button>`).join('')}</div>
-  <p class="mute" style="margin:4px 2px 0">왼쪽 칸은 최소 재고, 오른쪽 칸은 지금 남은 수량이에요. 남은 수량이 최소 이하면 빨간 ‘발주’로 바뀌어요.${sd.by?` 마지막 입력: ${esc(sd.by)} ${sd.at?hm(sd.at):''}`:''}</p>
+  <p class="mute" style="margin:4px 2px 0">왼쪽 칸은 최소 재고, 오른쪽 칸은 지금 남은 수량이에요. 남은 수량이 최소 이하면 빨간 ‘발주’로 바뀌어요.${sd.by?` 마지막 입력: ${esc(sd.by)} ${sd.at?(S.stockFrom?Number(S.stockFrom.slice(5,7))+'/'+Number(S.stockFrom.slice(8))+' ':'')+hm(sd.at):''}`:''}</p>
   ${S.mgr?'<div class="act"><button class="btn pri" data-a="editOrder">+ 품목 추가</button><button class="btn" data-a="editGroup">+ 분류 추가</button><button class="btn" data-a="bulk">엑셀에서 붙여넣기</button></div>':''}
   ${body||`<div class="empty">${S.orders.length?'찾는 품목이 없어요.':'발주표가 비어 있어요.'}</div>`}
   ${S.orders.length?`<div class="act sticky"><button class="btn pri" data-a="copyOrder" style="flex:1;min-height:52px">발주 목록 복사 (${shortN})</button><button class="btn" data-a="copyReport" style="flex:1;min-height:52px">재고 보고 복사${repN?' ('+repN+')':''}</button></div>`:''}`}
