@@ -19,6 +19,8 @@ service cloud.firestore {
     match /recipes/{id} { allow read, write: if isAdmin(); }
     match /est/{id} { allow read, write: if isAdmin(); }
     match /wages/{id}   { allow read, write: if isAdmin(); }
+    // 직원 본인 급여: 문서 이름이 '직원id_비밀번호'라서 비밀번호를 아는 본인만 열 수 있어요 (목록 보기 금지)
+    match /mine/{key}   { allow get: if signedIn(); allow list: if false; allow write: if isAdmin(); }
     match /ledger/{id}  { allow read, write: if isAdmin(); }
     match /reports/{id} { allow read: if isAdmin(); allow create, update: if signedIn(); }
     // 모두 읽기, 관리자만 고치기

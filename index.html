@@ -260,7 +260,20 @@ async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u
   if(email){try{const ref=db.collection('admins').doc('list');const d=await ref.get();
       if(!d.exists){await ref.set({emails:[email]});ok=true;toast('첫 관리자로 등록됐어요')}else{const l=d.data().emails||[];S.admins=l;ok=l.includes(email)}}catch(e){ok=false}
     if(!ok)toast('관리자로 등록된 계정이 아니에요: '+email)}
-  const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){subAdmin();try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}}if(!ok&&was)unsubAdmin();render()}
+  const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){subAdmin();try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
+let migrated=false;
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{
+  const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
+  for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
+    const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
+    const tax=Number(w.tax!=null?w.tax:(x.tax!=null?x.tax:3.3));const pin=String(w.pin!=null?w.pin:(x.pin||''));
+    cur[id]=hist;
+    if(w.pin==null||!w.hist)await db.collection('wages').doc(id).set({hist,tax,pin});
+    await db.collection('mine').doc(id+'_'+pin).set({sid:id,hist,tax});
+    if('wage' in x||'pin' in x||'tax' in x){const b={...x};delete b.wage;delete b.pin;delete b.tax;b.hasPin=!!pin;await db.collection('staff').doc(id).set(b)}}
+  const ps=await db.collection('punches').orderBy('wage').get();
+  for(const d of ps.docs){const p=d.data();const s={id:p.sid};S.wages[p.sid]=S.wages[p.sid]||{hist:cur[p.sid]||[]};if(Number(p.wage)===wageOf(s,p.day))await db.collection('punches').doc(d.id).update({wage:firebase.firestore.FieldValue.delete()})}
+}catch(e){console.warn('migrate',e)}}
 setInterval(()=>{const t=dkey(new Date());if(t!==S.today){S.today=t;S.month=mkey(new Date());subMonth();subDay();render()}
   if(S.tab==='home'&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))&&!$('#veil').classList.contains('on')&&new Date().getSeconds()<20)render();
   const n=$('#now');if(n){const d=new Date();n.firstChild.textContent=hm(Date.now()).replace(/오전 |오후 /,'');n.lastChild.textContent=d.getHours()<12?'오전':'오후'}},20000);
@@ -374,13 +387,13 @@ function tl(p){return `<div class="row"><span class="t">${hm(p.at)}</span><span 
 function time(){
   const [y,m]=S.month.split('-').map(Number);const st=active().map(s=>({s,...monthStats(s)}));
   const tot=st.reduce((a,x)=>({ms:a.ms+x.ms,g:a.g+x.gross}),{ms:0,g:0});
-  const mine=me();const recent=[...S.punches].filter(p=>S.mgr||!mine||p.sid===mine.id).sort((a,b)=>b.at-a.at).slice(0,30);
-  const rows=S.mgr?st:st.filter(x=>!mine||x.s.id===mine.id);
+  const mine=me();const recent=[...S.punches].filter(p=>S.mgr||(mine&&p.sid===mine.id)).sort((a,b)=>b.at-a.at).slice(0,30);
+  const rows=S.mgr?st:st.filter(x=>mine&&x.s.id===mine.id);
   return `<div class="mhead"><button class="sq" data-a="mon" data-d="-1" aria-label="이전 달">‹</button><b>${y}.${p2(m)}</b><button class="sq" data-a="mon" data-d="1" aria-label="다음 달">›</button></div>
   ${S.mgr?`<div class="sum"><div><span>총 근무</span><b>${hrs(tot.ms)}</b></div><div><span>출퇴근 기록</span><b>${S.punches.length}건</b></div><div><span>이 달 급여(세전)</span><b>${won(tot.g)}</b></div></div>`:''}
   <div class="card"><h2>${S.mgr?'직원별 근무':mine?'내 근무':'직원별 근무'} <span class="cnt">${S.mgr?rows.length+'명':''}</span></h2>
-  ${rows.length?rows.map(x=>`<div class="row" ${S.mgr?`data-a="staffLog" data-id="${esc(x.s.id)}" style="cursor:pointer"`:''}><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b><br><span class="mute">${x.days}일 · ${hrs(x.ms)}${x.open?` · <span style="color:var(--red)">퇴근 누락 ${x.open}</span>`:''}</span></span>${S.mgr||(mine&&x.s.id===mine.id&&!FB)?`<span class="money"><b>${won(x.gross)}</b><span class="mute">공제후 ${won(x.net)}</span></span>`:''}</div>`).join(''):'<div class="empty">직원을 먼저 등록해 주세요.</div>'}
-  ${S.mgr?'<p class="mute" style="margin:10px 0 0">직원을 누르면 기록을 고치거나 빠진 시간을 넣을 수 있어요. 급여는 완료된 근무(출근→퇴근)만 계산해요.</p>':mine?'<p class="mute" style="margin:10px 0 0">기록이 틀렸으면 매니저에게 말해 주세요.</p>':''}</div>
+  ${!S.mgr&&!mine?`<p class="mute">본인 이름을 누르고 비밀번호를 넣으면 내 근무와 급여만 보여요.</p><div class="who">${active().map(s=>`<button data-a="setMe" data-id="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`:rows.length?rows.map(x=>`<div class="row" ${S.mgr?`data-a="staffLog" data-id="${esc(x.s.id)}" style="cursor:pointer"`:''}><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b><br><span class="mute">${x.days}일 · ${hrs(x.ms)}${x.open?` · <span style="color:var(--red)">퇴근 누락 ${x.open}</span>`:''}</span></span>${S.mgr||(mine&&x.s.id===mine.id&&(!FB||S.wages[mine.id]))?`<span class="money"><b>${won(x.gross)}</b><span class="mute">공제후 ${won(x.net)}</span></span>`:''}</div>`).join(''):'<div class="empty">직원을 먼저 등록해 주세요.</div>'}
+  ${S.mgr?'<p class="mute" style="margin:10px 0 0">직원을 누르면 기록을 고치거나 빠진 시간을 넣을 수 있어요. 급여는 완료된 근무(출근→퇴근)만 계산해요.</p>':mine?'<p class="mute" style="margin:10px 0 0">기록이 틀렸으면 매니저에게 말해 주세요. <button class="ghost" data-a="clearMe">내가 아니에요</button></p>':''}</div>
   ${S.mgr?`<div class="act"><button class="btn pri" data-a="payAll">급여 전체 보기 (월별·직원별)</button><button class="btn" data-a="copyCsv">이 달 기록 복사 (엑셀용)</button></div>`:''}
   <div class="card"><h2>최근 기록</h2>${recent.length?recent.map(p=>`<div class="row"><span class="t" style="width:auto">${Number(p.day.slice(8))}일</span>${tl(p).replace('<div class="row">','').replace(/<\/div>$/,'')}</div>`).join(''):'<div class="empty">이 달 기록이 없어요.</div>'}</div>`}
 /* ---------- 예상 재고: 기준 실사 + 이후 구매 - 하루 사용량×보정 ---------- */
@@ -468,7 +481,7 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function clockSheet(type){const st=active();
   if(!st.length){sheet(type==='in'?'출근':'퇴근','<div class="empty">등록된 직원이 없어요.</div>');return}
   sheet((type==='in'?'출근':'퇴근')+' · 이름을 눌러 주세요',`<div class="who">${st.map(s=>{const on=isWorking(s.id);const dis=type==='in'?on:!on;return `<button data-a="pick" data-t="${type}" data-id="${esc(s.id)}" ${dis?'disabled':''}>${esc(s.name)}<small>${on?'근무 중':'출근 전'}</small></button>`}).join('')}</div>`)}
-async function punch(s,type,at,by){const d=new Date(at);return put('punches',uid(),{sid:s.id,name:s.name,type,at,day:dkey(d),month:mkey(d),by:by||'self',...(wageOf(s,dkey(d))?{wage:wageOf(s,dkey(d))}:{})})}
+async function punch(s,type,at,by){const d=new Date(at);return put('punches',uid(),{sid:s.id,name:s.name,type,at,day:dkey(d),month:mkey(d),by:by||'self',...(!FB&&wageOf(s,dkey(d))?{wage:wageOf(s,dkey(d))}:{})})}
 async function doPunch(s,type){const now=Date.now();if(mkey(new Date(now))!==S.month){S.month=mkey(new Date(now));subMonth()}
   if(await punch(s,type,now))toast(`${s.name} ${type==='in'?'출근':'퇴근'} ${hm(now)} 기록됐어요`)}
 function drawPay(){const P=S.payData;if(!P)return;const V=S.payView;const ml=m=>m.slice(0,4)+'.'+m.slice(5);
@@ -480,7 +493,10 @@ function drawPay(){const P=S.payData;if(!P)return;const V=S.payView;const ml=m=>
   <p class="mute">완료된 근무(출근→퇴근)만 계산해요. 공제후 금액은 직원별 공제율(기본 3.3%) 기준 예상이에요.</p>`)}
 function askTime(s,t){const w=t==='in'?'출근':'퇴근';
   sheet(`${esc(s.name)}님 ${w}`,`<p style="font-size:20px;margin:4px 0 16px">지금 <b>${hm(Date.now())}</b>으로 ${w}할까요?</p><div class="btns"><button class="big ${t}" data-a="yesNow" data-id="${esc(s.id)}" data-t="${t}">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="noNow" data-id="${esc(s.id)}" data-t="${t}">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>`)}
-function withPin(s,title,go){if(s.pin)askPin(`${esc(s.name)} ${title}`,v=>{if(v!==String(s.pin))return false;close();go();return true});else{close();go()}}
+function withPin(s,title,go){if(FB&&db){const chk=v=>db.collection('mine').doc(s.id+'_'+v).get().then(d=>{if(d.exists){if(!S.admin){S.wages[s.id]=d.data();ls.set('vn-mykey',s.id+'_'+v)}close();go();return true}return false}).catch(()=>false);
+    if(!s.hasPin&&!s.pin){chk('').then(()=>{close();go()});return}
+    askPin(`${esc(s.name)} ${title}`,v=>{chk(v).then(ok=>{if(!ok&&pinCb){pinBuf='';drawPin('비밀번호가 달라요')}});return true});return}
+  if(s.pin)askPin(`${esc(s.name)} ${title}`,v=>{if(v!==String(s.pin))return false;close();go();return true});else{close();go()}}
 
 function form(fields,btn,extra=''){return fields.map(([id,lab,val,type,ph])=>`<label for="${id}">${lab}</label>${type==='area'?`<textarea class="f" id="${id}" placeholder="${esc(ph||'')}">${esc(val??'')}</textarea>`:`<input class="f" id="${id}" type="${type||'text'}" ${type==='number'?'inputmode="decimal"':''} placeholder="${esc(ph||'')}" value="${esc(val??'')}">`}`).join('')+`<div class="act" style="margin-top:18px">${btn}${extra}</div>`}
 const v=id=>(document.getElementById(id)?.value??'').trim();
@@ -557,7 +573,7 @@ const A={
   async saveMgrPin(){const p=v('np');if(!/^\d{4}$/.test(p)){toast('숫자 4자리로 넣어 주세요');return}if(await putCfg({mgrPin:p})){close();toast('바꿨어요')}},
   whoami(){const st=active();sheet('이 폰을 쓰는 사람은 누구인가요?',`<p class="mute">한 번만 고르면 다음부터 버튼 하나로 출퇴근돼요.</p><div class="who">${st.map(s=>`<button data-a="setMe" data-id="${esc(s.id)}">${esc(s.name)}<small>${esc(s.role||'직원')}</small></button>`).join('')}</div>${S.me?'<div class="act"><button class="btn" data-a="clearMe">지정 해제 (가게 공용 폰)</button></div>':''}`)},
   setMe(b){const s=S.staff.find(x=>x.id===b.dataset.id);if(!s)return;withPin(s,'비밀번호 4자리',()=>{S.me=s.id;ls.set('vn-me',s.id);render();toast(s.name+'님으로 지정했어요')})},
-  clearMe(){S.me=null;ls.set('vn-me',null);close();render()},
+  clearMe(){S.me=null;ls.set('vn-me',null);ls.set('vn-mykey',null);close();render()},
   clockMe(){const m=me();if(m)askTime(m,isWorking(m.id)?'out':'in')},
   yesNow(b){const s=S.staff.find(x=>x.id===b.dataset.id);close();if(s)doPunch(s,b.dataset.t)},
   noNow(b){const s=S.staff.find(x=>x.id===b.dataset.id);if(!s)return;const t=b.dataset.t;const d=new Date();
@@ -619,13 +635,13 @@ const A={
     if(k.startsWith('day'))body.day=Number(k.slice(3));if(await put('lists',S.sel||uid(),body))close()},
   async delList(){if(await del('lists',S.sel))close()},
   editStaff(b){const s=S.staff.find(x=>x.id===b.dataset.id)||{};S.sel=s.id||null;
-    sheet(s.id?'직원 수정':'직원 추가',form([['sn','이름',s.name],['sr','역할',s.role||'직원','text','직원 / 매니저'],['sw','시급 (원)',(s.id?wageOf(s,S.today):'')||S.cfg.baseWage||'','number','예: 10030'],['sx','공제율 (%)',s.id?taxOf(s):3.3,'number'],['sp','비밀번호 (숫자 4자리, 비우면 없음)',s.pin,'tel'],['so','보이는 순서',s.order??'','number']],`<label>요일별 근무 <span class="mute" style="font-weight:400">(지각 알림용 · 오전 ${SH().오전} / 오후 ${SH().오후} 기준)</span></label><div class="pre5"><select class="f" id="qt" style="width:auto">${SOPT.slice(1).map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>${[['월~목','월화수목'],['월~금','월화수목금'],['금토일','금토일'],['화~토','화수목금토'],['일~목','일월화수목'],['토일','토일'],['매일','월화수목금토일']].map(([l,d])=>`<button class="btn sm" data-a="schedPreset" data-d="${d}">${l}</button>`).join('')}<button class="btn sm" data-a="schedPreset" data-d="">모두 쉼</button></div><div class="wk7">${[...'월화수목금토일'].map(d=>`<label>${d}<select class="f" id="sc-${d}">${SOPT.map(o=>`<option value="${o[0]}" ${((s.sched||{})[d]||'')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>`).join('')}</div><div class="two" style="margin-top:6px"><div><label for="so1">이 직원 오전 출근 <span class="mute" style="font-weight:400">(비우면 ${SH().오전})</span></label><input class="f" id="so1" type="time" value="${esc((s.times||{}).오전||'')}"></div><div><label for="so2">이 직원 오후 출근 <span class="mute" style="font-weight:400">(비우면 ${SH().오후})</span></label><input class="f" id="so2" type="time" value="${esc((s.times||{}).오후||'')}"></div></div><p class="mute" style="margin:4px 0 0">교대: 같은 날 ‘교대’로 표시된 사람 중 한 명만 나오면 돼요. 아무도 안 나왔을 때만 알림이 떠요.</p>`+'<label class="cb"><input type="checkbox" id="src" '+(s.recipe?'checked':'')+'> 관리자 지정 (레시피 보기 · 발주 마감 알림)</label><button class="btn pri" data-a="saveStaff">저장</button>',s.id?`<button class="btn" data-a="offStaff">${s.off?'다시 근무로':'퇴사 처리'}</button><button class="btn" style="color:var(--red)" data-a="askDelStaff">직원 삭제</button>`:''))},
+    sheet(s.id?'직원 수정':'직원 추가',form([['sn','이름',s.name],['sr','역할',s.role||'직원','text','직원 / 매니저'],['sw','시급 (원)',(s.id?wageOf(s,S.today):'')||S.cfg.baseWage||'','number','예: 10030'],['sx','공제율 (%)',s.id?taxOf(s):3.3,'number'],['sp','비밀번호 (숫자 4자리, 비우면 없음)',FB?((S.wages[s.id]||{}).pin||''):s.pin,'tel'],['so','보이는 순서',s.order??'','number']],`<label>요일별 근무 <span class="mute" style="font-weight:400">(지각 알림용 · 오전 ${SH().오전} / 오후 ${SH().오후} 기준)</span></label><div class="pre5"><select class="f" id="qt" style="width:auto">${SOPT.slice(1).map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>${[['월~목','월화수목'],['월~금','월화수목금'],['금토일','금토일'],['화~토','화수목금토'],['일~목','일월화수목'],['토일','토일'],['매일','월화수목금토일']].map(([l,d])=>`<button class="btn sm" data-a="schedPreset" data-d="${d}">${l}</button>`).join('')}<button class="btn sm" data-a="schedPreset" data-d="">모두 쉼</button></div><div class="wk7">${[...'월화수목금토일'].map(d=>`<label>${d}<select class="f" id="sc-${d}">${SOPT.map(o=>`<option value="${o[0]}" ${((s.sched||{})[d]||'')===o[0]?'selected':''}>${o[1]}</option>`).join('')}</select></label>`).join('')}</div><div class="two" style="margin-top:6px"><div><label for="so1">이 직원 오전 출근 <span class="mute" style="font-weight:400">(비우면 ${SH().오전})</span></label><input class="f" id="so1" type="time" value="${esc((s.times||{}).오전||'')}"></div><div><label for="so2">이 직원 오후 출근 <span class="mute" style="font-weight:400">(비우면 ${SH().오후})</span></label><input class="f" id="so2" type="time" value="${esc((s.times||{}).오후||'')}"></div></div><p class="mute" style="margin:4px 0 0">교대: 같은 날 ‘교대’로 표시된 사람 중 한 명만 나오면 돼요. 아무도 안 나왔을 때만 알림이 떠요.</p>`+'<label class="cb"><input type="checkbox" id="src" '+(s.recipe?'checked':'')+'> 관리자 지정 (레시피 보기 · 발주 마감 알림)</label><button class="btn pri" data-a="saveStaff">저장</button>',s.id?`<button class="btn" data-a="offStaff">${s.off?'다시 근무로':'퇴사 처리'}</button><button class="btn" style="color:var(--red)" data-a="askDelStaff">직원 삭제</button>`:''))},
   async saveStaff(){const name=v('sn');if(!name){toast('이름을 넣어 주세요');return}const pin=v('sp');if(pin&&!/^\d{4}$/.test(pin)){toast('비밀번호는 숫자 4자리예요');return}
     const old=S.staff.find(x=>x.id===S.sel)||{};
     const id=S.sel||uid();const nw=Number(v('sw'))||0,nt=Number(v('sx'))||0;
-    if(FB){const w=S.wages[id]||{};const hist=[...(w.hist||[])];if(!hist.length||wageOf({id},S.today)!==nw)hist.push({from:hist.length?S.today:'2000-01-01',wage:nw});if(!await put('wages',id,{hist,tax:nt}))return}
-    const base=stripId(old);if(FB){delete base.wage;delete base.tax}
-    if(await put('staff',id,{...base,name,role:v('sr')||'직원',...(FB?{}:{wage:nw,tax:nt}),pin,order:v('so')===''?99:Number(v('so')),off:!!old.off,recipe:!!$('#src').checked,times:{오전:v('so1'),오후:v('so2')},sched:Object.fromEntries([...'월화수목금토일'].map(d=>[d,v('sc-'+d)]).filter(x=>x[1]))}))close()},
+    if(FB){const w=S.wages[id]||{};const hist=[...(w.hist||[])];if(!hist.length||wageOf({id},S.today)!==nw)hist.push({from:hist.length?S.today:'2000-01-01',wage:nw});const op=w.pin||'';if(!await put('wages',id,{hist,tax:nt,pin}))return;if(op!==pin)await del('mine',id+'_'+op);if(!await put('mine',id+'_'+pin,{sid:id,hist,tax:nt}))return}
+    const base=stripId(old);if(FB){delete base.wage;delete base.tax;delete base.pin}
+    if(await put('staff',id,{...base,name,role:v('sr')||'직원',...(FB?{hasPin:!!pin}:{wage:nw,tax:nt,pin}),order:v('so')===''?99:Number(v('so')),off:!!old.off,recipe:!!$('#src').checked,times:{오전:v('so1'),오후:v('so2')},sched:Object.fromEntries([...'월화수목금토일'].map(d=>[d,v('sc-'+d)]).filter(x=>x[1]))}))close()},
   editShift(){const T=SH();sheet('오전 · 오후 출근 시간',`<p class="mute">지각 알림 기준이에요.</p><div class="two"><div><label for="t1">오전반 출근</label><input class="f" id="t1" type="time" value="${T.오전}"></div><div><label for="t2">오후반 출근</label><input class="f" id="t2" type="time" value="${T.오후}"></div></div><div class="act"><button class="btn pri" data-a="saveShift">저장</button></div>`)},
   async saveShift(){if(await putCfg({shiftTimes:{오전:v('t1')||'10:00',오후:v('t2')||'16:30'}})){close();toast('저장했어요')}},
   editAdmins(){sheet('관리자 구글 계정',`<p class="mute">한 줄에 하나씩 Gmail 주소를 적어 주세요. 여기 있는 계정으로 로그인하면 급여·레시피·가계부를 볼 수 있어요.${S.email?'<br>지금 로그인: '+esc(S.email):''}</p><textarea class="f" id="adm" style="min-height:140px">${esc((S.admins||[]).join('\n'))}</textarea><div class="act"><button class="btn pri" data-a="saveAdmins">저장</button></div>`)},
