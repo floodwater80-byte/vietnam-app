@@ -174,6 +174,17 @@ nav button.on::before{content:"";position:absolute;top:0;left:30%;right:30%;heig
 .sheet{border-radius:20px 20px 0 0}
 label{color:var(--sub);font-size:13.5px}
 .ing{padding:10px 0}
+.big{font-size:32px;font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.5px;display:block}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:8px 0 4px}
+.seg button{border:0;background:var(--card);color:var(--ink);min-height:42px;font-size:14px}.seg button+button{border-left:1px solid var(--line)}.seg button.on{background:var(--ink);color:var(--bg);font-weight:700}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:14px 10px}.kv span{display:block;font-size:13px;color:var(--sub)}.kv b{font-size:16px;font-variant-numeric:tabular-nums}
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.cal .h{font-size:13px;color:var(--sub);padding:4px 0 8px}
+.cal button{border:0;background:none;color:var(--ink);min-height:58px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:8px 0 4px;font-size:16px;font-variant-numeric:tabular-nums}
+.cal button.no{color:var(--sub);opacity:.55}.cal button.td{background:var(--line)}.cal .sun{color:var(--red)}
+.cal small{font-size:11px;font-weight:700;color:light-dark(#3b5bdb,#9db1ff);margin-top:3px;white-space:nowrap}.cal small.bad{color:var(--red)}
+.bh{font-size:15px;margin:14px 0 2px}.bh:first-of-type{margin-top:4px}
+.sw{display:flex;align-items:center;gap:12px;min-height:56px;margin:8px 0}
 </style>
 </head>
 <body>
@@ -295,7 +306,7 @@ function shiftsOf(sid,list){const ps=list.filter(p=>p.sid===sid).sort((a,b)=>a.a
 function isWorking(sid){const ps=S.punches.filter(p=>p.day===S.today&&p.sid===sid).sort((a,b)=>a.at-b.at);return ps.length>0&&ps[ps.length-1].type==='in'}
 const workingNow=()=>active().filter(s=>isWorking(s.id));
 function monthStats(s,list){const sh=shiftsOf(s.id,list||S.punches);let ms=0,gross=0;const days=new Set();let open=0;
-  for(const x of sh){if(x.i&&x.o){const d=x.o.at-x.i.at;ms+=d;gross+=d/3600000*(Number(x.i.wage)||wageOf(s,x.i.day));days.add(x.i.day)}else if(!(x.i&&x.i.day===S.today))open++}return{ms,days:days.size,gross,net:gross*(1-taxOf(s)/100),open}}
+  for(const x of sh){if(x.i&&x.o){const c=shCalc(s,x);ms+=c.ms;gross+=c.gross;if(!c.cx)days.add(x.i.day)}else if(!(x.i&&x.i.day===S.today))open++}return{ms,days:days.size,gross,net:gross*(1-taxOf(s)/100),open}}
 /* 시급: 관리자만 읽는 wages/{id} {hist:[{from,wage}],tax} (독립 앱) 또는 staff.wage (초안) */
 function wageOf(s,day){const w=S.wages[s.id];if(w&&Array.isArray(w.hist)&&w.hist.length){const h=[...w.hist].sort((a,b)=>String(a.from).localeCompare(b.from));let r=h[0].wage;for(const x of h)if(!day||String(x.from)<=day)r=x.wage;return Number(r)||0}return Number(s.wage)||0}
 const taxOf=s=>{const w=S.wages[s.id];return Number(w&&w.tax!=null?w.tax:(s.tax??3.3))};
@@ -391,18 +402,60 @@ function home(){
   ${rules.length||S.mgr?`<div class="card rules"><h2>꼭 지킬 것</h2>${rules.length?`<ol>${rules.map(r=>`<li>${esc(r)}</li>`).join('')}</ol>`:'<p class="mute">아직 없어요.</p>'}${S.mgr?'<button class="btn sm" data-a="editRules" style="margin-top:10px">수정</button>':''}</div>`:''}
   ${today.length?`<div class="card"><h2>오늘의 타임라인</h2>${today.map(tl).join('')}</div>`:''}`}
 function tl(p){return `<div class="row"><span class="t">${hm(p.at)}</span><span class="av">${esc(String(p.name||'?').slice(0,1))}</span><span class="grow">${esc(p.name)}${p.by==='edit'?' <span class="ttag" style="background:var(--line);color:var(--sub)">직접 입력</span>':p.by==='mgr'?' <span class="ttag" style="background:var(--line);color:var(--sub)">관리자 입력</span>':''}</span><span class="pill ${p.type==='in'?'pin':'pout'}">${p.type==='in'?'출근':'퇴근'}</span></div>`}
+/* 근무 한 건 계산: 휴게(분)·취소 반영 */
+function shCalc(s,x){const raw=x.i&&x.o?x.o.at-x.i.at:0;const brk=Number(x.i&&x.i.brk)||0;const cx=!!(x.i&&x.i.cx);const ms=cx?0:Math.max(0,raw-brk*60000);const wage=x.i?(Number(x.i.wage)||wageOf(s,x.i.day)):0;return{raw,brk,cx,ms,wage,gross:ms/3600000*wage}}
+const canPay=s=>S.mgr||(!!me()&&s.id===me().id&&(!FB||!!S.wages[s.id]));
+function monthInfo(){const [y,m]=S.month.split('-').map(Number);const dim=new Date(y,m,0).getDate();const now=new Date();const cur=S.month===mkey(now);const past=S.month<mkey(now);return{y,m,dim,el:cur?now.getDate():past?dim:0,cur}}
+const proj=(g,M)=>M.el?g/M.el*M.dim:g;
+const tmTxt=at=>hm(at);
 function time(){
-  const [y,m]=S.month.split('-').map(Number);const st=active().map(s=>({s,...monthStats(s)}));
-  const tot=st.reduce((a,x)=>({ms:a.ms+x.ms,g:a.g+x.gross}),{ms:0,g:0});
-  const mine=me();const recent=[...S.punches].filter(p=>S.mgr||(mine&&p.sid===mine.id)).sort((a,b)=>b.at-a.at).slice(0,30);
-  const rows=S.mgr?st:st.filter(x=>mine&&x.s.id===mine.id);
-  return `<div class="mhead"><button class="sq" data-a="mon" data-d="-1" aria-label="이전 달">‹</button><b>${y}.${p2(m)}</b><button class="sq" data-a="mon" data-d="1" aria-label="다음 달">›</button></div>
-  ${S.mgr?`<div class="sum"><div><span>총 근무</span><b>${hrs(tot.ms)}</b></div><div><span>출퇴근 기록</span><b>${S.punches.length}건</b></div><div><span>이 달 급여(세전)</span><b>${won(tot.g)}</b></div></div>`:''}
-  <div class="card"><h2>${S.mgr?'직원별 근무':mine?'내 근무':'직원별 근무'} <span class="cnt">${S.mgr?rows.length+'명':''}</span></h2>
-  ${!S.mgr&&!mine?`<p class="mute">본인 이름을 누르고 비밀번호를 넣으면 내 근무와 급여만 보여요.</p><div class="who">${active().map(s=>`<button data-a="setMe" data-id="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`:rows.length?rows.map(x=>`<div class="row" ${S.mgr?`data-a="staffLog" data-id="${esc(x.s.id)}" style="cursor:pointer"`:''}><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b><br><span class="mute">${x.days}일 · ${hrs(x.ms)}${x.open?` · <span style="color:var(--red)">퇴근 누락 ${x.open}</span>`:''}</span></span>${S.mgr||(mine&&x.s.id===mine.id&&(!FB||S.wages[mine.id]))?`<span class="money"><b>${won(x.gross)}</b><span class="mute">공제후 ${won(x.net)}</span></span>`:''}</div>`).join(''):'<div class="empty">직원을 먼저 등록해 주세요.</div>'}
-  ${S.mgr?'<p class="mute" style="margin:10px 0 0">직원을 누르면 기록을 고치거나 빠진 시간을 넣을 수 있어요. 급여는 완료된 근무(출근→퇴근)만 계산해요.</p>':mine?'<p class="mute" style="margin:10px 0 0">기록이 틀렸으면 매니저에게 말해 주세요. <button class="ghost" data-a="clearMe">내가 아니에요</button></p>':''}</div>
-  ${S.mgr?`<div class="act"><button class="btn pri" data-a="payAll">급여 전체 보기 (월별·직원별)</button><button class="btn" data-a="copyCsv">이 달 기록 복사 (엑셀용)</button></div>`:''}
-  <div class="card"><h2>최근 기록</h2>${recent.length?recent.map(p=>`<div class="row"><span class="t" style="width:auto">${Number(p.day.slice(8))}일</span>${tl(p).replace('<div class="row">','').replace(/<\/div>$/,'')}</div>`).join(''):'<div class="empty">이 달 기록이 없어요.</div>'}</div>`}
+  const mine=me();
+  if(!S.mgr){if(!mine)return `<div class="card" style="margin-top:18px"><h2>내 근무</h2><p class="mute">본인 이름을 누르고 비밀번호를 넣으면 내 근무와 급여만 보여요.</p><div class="who">${active().map(s=>`<button data-a="setMe" data-id="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div></div>`;return staffView(mine)}
+  if(S.tv){const s=S.staff.find(x=>x.id===S.tv);if(s)return staffView(s)}
+  const M=monthInfo();const st=active().map(s=>({s,...monthStats(s)}));
+  for(const x of S.staff)if(x.off){const z=monthStats(x);if(z.ms>0)st.push({s:x,...z})}
+  const tot=st.reduce((a,x)=>({ms:a.ms+x.ms,g:a.g+x.gross,n:a.n+x.net}),{ms:0,g:0,n:0});
+  const so=S.tsort||'pay';const rows=[...st].sort(so==='name'?(a,b)=>String(a.s.name).localeCompare(b.s.name,'ko'):so==='hrs'?(a,b)=>b.ms-a.ms:(a,b)=>b.gross-a.gross);
+  return `<div class="mhead"><button class="sq" data-a="mon" data-d="-1" aria-label="이전 달">‹</button><b>${M.y}.${p2(M.m)}</b><button class="sq" data-a="mon" data-d="1" aria-label="다음 달">›</button></div>
+  <div class="card"><span class="mute">이 달의 급여 · 지금까지 출퇴근 기록 (세전)</span><div class="big">${won(tot.g)}</div><span class="mute">공제후 예상 ${won(tot.n)} · 총 ${hrs(tot.ms)}</span>
+  ${M.cur?`<div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><span class="mute">월말 예측</span><div class="big" style="font-size:26px;color:var(--red)">${won(proj(tot.g,M))}</div><span class="mute">지금까지 하루 평균으로 계산했어요</span></div>`:''}</div>
+  ${M.cur?todayBoard():''}
+  <div class="card"><h2>직원별 급여 <span class="cnt">${rows.length}명</span></h2>
+  <div class="seg"><button class="${so==='pay'?'on':''}" data-a="tsort" data-v="pay">급여순</button><button class="${so==='name'?'on':''}" data-a="tsort" data-v="name">이름순</button><button class="${so==='hrs'?'on':''}" data-a="tsort" data-v="hrs">근무시간순</button></div>
+  ${rows.length?rows.map(x=>`<div class="row" data-a="openStaff" data-id="${esc(x.s.id)}" style="cursor:pointer"><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b>${x.s.off?' <span class="mute">퇴사</span>':''}<br><span class="mute">${x.days}일 · ${hrs(x.ms)}${x.open?` · <span style="color:var(--red)">퇴근 누락 ${x.open}</span>`:''}</span></span><span class="money"><b>${won(x.gross)}</b><span class="mute">공제후 ${won(x.net)}</span></span><span class="mute" style="font-size:20px">›</span></div>`).join(''):'<div class="empty">이 달 근무 기록이 없어요.</div>'}
+  <p class="mute" style="margin:10px 0 0">직원을 누르면 달력과 날짜별 근무가 나오고, 근무를 눌러 시간·휴게를 고칠 수 있어요.</p></div>
+  <div class="act"><button class="btn" data-a="payAll">월별 급여 모아 보기</button><button class="btn" data-a="copyCsv">이 달 기록 복사 (엑셀용)</button></div>`}
+function todayBoard(){const wd=WK[new Date().getDay()];const done=[],on=[],plan=[];
+  for(const s of active()){const sh=shiftsOf(s.id,S.punches.filter(p=>p.day===S.today));if(isWorking(s.id)){const i=sh[sh.length-1].i;on.push({s,t:`${tmTxt(i.at)} - 현재`})}else if(sh.length){const f=sh.find(x=>x.i)||sh[0],l=sh[sh.length-1];done.push({s,t:`${f.i?tmTxt(f.i.at):'?'} - ${l.o?tmTxt(l.o.at):'?'}`})}else{const sl=slots(s,wd);if(sl.length){const TT=STT(s);plan.push({s,t:sl.map(z=>z.k+' '+TT[z.k]+(z.flex?' (교대)':'')).join(', ')})}}}
+  const sec=(h,l,c)=>`<h3 class="bh">${h} <span class="cnt">${l.length}명</span></h3>${l.length?l.map(x=>`<div class="row" data-a="openStaff" data-id="${esc(x.s.id)}" style="cursor:pointer"><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b><br><span class="pill ${c}">${h==='근무 예정'?'예정':'근무'}</span> <span class="mute">${esc(x.t)}</span></span><span class="mute" style="font-size:20px">›</span></div>`).join(''):'<p class="mute" style="margin:4px 0 8px">없어요</p>'}`;
+  return `<div class="card"><h2>오늘 근무</h2>${sec('근무 중',on,'pin')}${sec('근무 완료',done,'pout')}${sec('근무 예정',plan,'pout')}</div>`}
+function staffView(s){const M=monthInfo();const pay=canPay(s);const sh=shiftsOf(s.id,S.punches);const st=monthStats(s);
+  const byDay={};for(const x of sh){const d=(x.i||x.o).day;const c=shCalc(s,x);const z=byDay[d]=byDay[d]||{g:0,ms:0,bad:false};z.g+=c.gross;z.ms+=c.ms;if(!(x.i&&x.o)){if(d!==S.today)z.bad=true;else z.on=true}}
+  const first=new Date(M.y,M.m-1,1).getDay();let cells='';for(let i=0;i<first;i++)cells+='<span></span>';
+  for(let d=1;d<=M.dim;d++){const k=S.month+'-'+p2(d);const z=byDay[k];const wd=(first+d-1)%7;
+    cells+=`<button class="${z?'':'no'} ${k===S.today?'td':''} ${wd===0?'sun':''}" data-a="openDay" data-id="${esc(s.id)}" data-d="${k}">${d}${z?`<small class="${z.bad?'bad':''}">${z.bad?'누락':z.on&&!z.ms?'근무중':pay?(z.g/10000).toFixed(1)+'만':(Math.round(z.ms/360000)/10)+'h'}</small>`:''}</button>`}
+  const list=[...sh].reverse();
+  return `${S.mgr?'<button class="ghost" data-a="backTime" style="margin-top:12px">‹ 전체 직원</button>':''}
+  <div class="mhead"><button class="sq" data-a="mon" data-d="-1" aria-label="이전 달">‹</button><b>${M.y}.${p2(M.m)}</b><button class="sq" data-a="mon" data-d="1" aria-label="다음 달">›</button></div>
+  <div class="card"><div style="display:flex;align-items:center;gap:12px"><span class="av" style="width:48px;height:48px;font-size:20px">${esc(String(s.name).slice(0,1))}</span><span class="grow"><b style="font-size:20px">${esc(s.name)}</b><br><span class="mute">${st.days}일 · ${hrs(st.ms)}${st.open?` · <span style="color:var(--red)">퇴근 누락 ${st.open}</span>`:''}</span></span></div>
+  ${pay?`<div class="kv" style="margin-top:14px"><div><span>총 급여 (세전)</span><b class="big" style="font-size:24px">${won(st.gross)}</b></div><div><span>공제후 예상 (${taxOf(s)}%)</span><b class="big" style="font-size:24px">${won(st.net)}</b></div>${M.cur?`<div><span>월말 예측</span><b>${won(proj(st.gross,M))}</b></div>`:''}<div><span>시급</span><b>${won(wageOf(s,S.today))}</b></div></div>`:''}</div>
+  <div class="card"><div class="cal">${[...WK].map((w,i)=>`<span class="h ${i===0?'sun':''}">${w}</span>`).join('')}${cells}</div><p class="mute" style="margin:8px 0 0">날짜를 누르면 그날 근무가 나와요.</p></div>
+  <div class="card"><h2>근무 기록 <span class="cnt">${list.length}건</span></h2>${list.length?list.map(x=>{const c=shCalc(s,x);const d=(x.i||x.o).day;return `<div class="row" data-a="openDay" data-id="${esc(s.id)}" data-d="${d}" style="cursor:pointer"><span class="t" style="width:auto">${Number(d.slice(8))}일 (${WK[new Date(d).getDay()]})</span><span class="grow">${x.i?tmTxt(x.i.at):'<span style="color:var(--red)">출근 없음</span>'} - ${x.o?tmTxt(x.o.at):x.i&&d===S.today?'현재':'<span style="color:var(--red)">퇴근 없음</span>'}<br><span class="mute">${c.cx?'<b style="color:var(--red)">취소</b>':x.i&&x.o?hrs(c.ms)+(c.brk?` (휴게 ${c.brk}분)`:''):'계산 안 됨'}</span></span>${pay&&!c.cx&&x.i&&x.o?`<span class="money"><b>${won(c.gross)}</b></span>`:''}<span class="mute" style="font-size:20px">›</span></div>`}).join(''):'<div class="empty">이 달 기록이 없어요.</div>'}</div>
+  ${S.mgr?`<div class="act"><button class="btn pri" data-a="editShift" data-id="${esc(s.id)}" data-d="${S.month===mkey(new Date())?S.today:S.month+'-01'}">+ 근무 추가</button></div>`:`<p class="mute">기록이 틀렸으면 매니저에게 말해 주세요. <button class="ghost" data-a="clearMe">내가 아니에요</button></p>`}`}
+function daySheet(sid,day){const s=S.staff.find(x=>x.id===sid);if(!s)return;const pay=canPay(s);const dt=new Date(day+'T00:00');
+  const sh=shiftsOf(s.id,S.punches).filter(x=>(x.i||x.o).day===day);
+  const card=x=>{const c=shCalc(s,x);return `<div class="card" style="margin:10px 0"><div class="kv"><div><span>출근</span><b>${x.i?tmTxt(x.i.at):'<span style="color:var(--red)">없음</span>'}</b></div><div><span>퇴근</span><b>${x.o?tmTxt(x.o.at):x.i&&day===S.today?'근무 중':'<span style="color:var(--red)">없음</span>'}</b></div><div><span>근무 시간</span><b>${x.i&&x.o?hrs(c.raw):'-'}</b></div><div><span>휴게</span><b>${c.brk?c.brk+'분':'없음'}</b></div><div><span>순 근무</span><b>${x.i&&x.o?hrs(c.ms):'-'}</b></div>${pay?`<div><span>적용 시급</span><b>${won(c.wage)}</b></div><div><span>급여</span><b>${x.i&&x.o?won(c.gross):'-'}</b></div>`:''}<div><span>취소</span><b ${c.cx?'style="color:var(--red)"':''}>${c.cx?'취소됨 (급여 제외)':'아니요'}</b></div></div>${x.i&&x.i.memo?`<p class="mute" style="margin:6px 0 0">메모: ${esc(x.i.memo)}</p>`:''}${S.mgr?`<div class="act" style="margin-bottom:0"><button class="btn pri" style="flex:1" data-a="editShift" data-id="${esc(s.id)}" data-d="${day}" data-i="${x.i?esc(x.i.id):''}" data-o="${x.o?esc(x.o.id):''}">편집하기</button></div>`:''}</div>`};
+  const tot=sh.reduce((a,x)=>a+shCalc(s,x).gross,0);
+  sheet(`${esc(s.name)} · ${dt.getMonth()+1}월 ${dt.getDate()}일 ${WK[dt.getDay()]}요일`,`${pay&&sh.length?`<div class="big">${won(tot)}</div>`:''}${sh.length?sh.map(card).join(''):'<div class="empty">이날 근무 기록이 없어요.</div>'}${S.mgr?`<div class="act"><button class="btn" data-a="editShift" data-id="${esc(s.id)}" data-d="${day}">+ 이날 근무 추가</button></div>`:''}`)}
+function shiftForm(sid,day,iId,oId){const s=S.staff.find(x=>x.id===sid);if(!s)return;const P=id=>id?S.punches.find(p=>p.id===id):null;const i=P(iId),o=P(oId);
+  S.ex={sid,i:iId||null,o:oId||null};const tv=at=>{const d=new Date(at);return p2(d.getHours())+':'+p2(d.getMinutes())};
+  sheet(i||o?'근무 수정':'근무 추가',`<p class="mute">${esc(s.name)} · 시급 ${won(wageOf(s,day))} (시급은 직원 관리에서 바꿔요)</p>
+  <div class="two"><div><label for="eid">출근 날짜</label><input class="f" id="eid" type="date" value="${i?i.day:day}"></div><div><label for="eit">출근 시간</label><input class="f" id="eit" type="time" value="${i?tv(i.at):''}"></div></div>
+  <div class="two"><div><label for="eod">퇴근 날짜</label><input class="f" id="eod" type="date" value="${o?dkey(new Date(o.at)):i?i.day:day}"></div><div><label for="eot">퇴근 시간</label><input class="f" id="eot" type="time" value="${o?tv(o.at):''}"></div></div>
+  <label for="eb">휴게 시간 (분)</label><div class="act" style="margin:4px 0">${[0,30,60,90].map(n=>`<button class="btn sm" data-a="setBrk" data-v="${n}">${n?n+'분':'없음'}</button>`).join('')}</div><input class="f" id="eb" type="number" inputmode="numeric" value="${i&&i.brk?i.brk:0}">
+  <label class="sw"><input type="checkbox" id="ecx" ${i&&i.cx?'checked':''} style="width:22px;height:22px"> <span><b>취소</b><br><span class="mute">취소된 근무는 급여 계산에서 빠져요</span></span></label>
+  <label for="em">메모</label><input class="f" id="em" value="${esc(i&&i.memo||'')}" placeholder="예: 지각 사유, 시간 조정 이유">
+  <div class="act"><button class="btn pri" style="flex:1" data-a="saveShift">저장</button>${i||o?'<button class="btn" data-a="delShift">근무 삭제</button>':''}</div>`)}
 /* ---------- 예상 재고: 기준 실사 + 이후 구매 - 하루 사용량×보정 ---------- */
 function estParse(q,it){const s=String(q||'').replace(/,/g,'');let m;
   if(it.unit==='kg'){if((m=s.match(/(-?[\d.]+)\s*kg/i)))return +m[1];if((m=s.match(/(-?[\d.]+)\s*g(?![a-z])/i)))return m[1]/1000}
@@ -732,6 +785,25 @@ const A={
     const ing=$('#ri').value.split('\n').map(l=>l.split(/,|\t/).map(x=>x.trim())).filter(r=>r[0]).map(([n,q,u])=>({n,q:q??'',u:u??''}));
     const old=S.recipes.find(x=>x.id===S.sel)||{};
     if(await put('recipes',S.sel||uid(),{pub:!isOwner()?true:(old.pub!=null?old.pub:(v('rc')||'')==='배치(반제품)'),order:old.order??999,price:v('rp'),warn:[],name,cat:v('rc')||'기타',yield:v('ry'),ing,steps:$('#rs').value.trim(),note:$('#rm').value.trim()}))close()},
+  tsort(b){S.tsort=b.dataset.v;render()},
+  openStaff(b){S.tv=b.dataset.id;render();scrollTo(0,0)},
+  backTime(){S.tv=null;render();scrollTo(0,0)},
+  openDay(b){daySheet(b.dataset.id,b.dataset.d)},
+  editShift(b){shiftForm(b.dataset.id,b.dataset.d,b.dataset.i,b.dataset.o)},
+  setBrk(b){$('#eb').value=b.dataset.v},
+  async saveShift(){const X=S.ex;const s=X&&S.staff.find(x=>x.id===X.sid);if(!s||!S.mgr)return;
+    const at=(d,t)=>{if(!d||!t)return null;const [Y,Mo,D]=d.split('-').map(Number),[h,m]=t.split(':').map(Number);return new Date(Y,Mo-1,D,h,m).getTime()};
+    const ia=at(v('eid'),v('eit')),oa=at(v('eod'),v('eot'));if(!ia){toast('출근 날짜와 시간을 넣어 주세요');return}
+    if(oa&&oa<=ia){toast('퇴근이 출근보다 늦어야 해요');return}
+    const brk=Math.max(0,Math.round(Number(v('eb'))||0));if(oa&&brk*60000>=oa-ia){toast('휴게가 근무 시간보다 길어요');return}
+    const P=id=>id?S.punches.find(p=>p.id===id):null;const iO=P(X.i),oO=P(X.o);const iD=new Date(ia);const month=mkey(iD);
+    const strip=o=>{const r={...(o||{})};delete r.id;return r};
+    const iB={...strip(iO),sid:s.id,name:s.name,type:'in',at:ia,day:dkey(iD),month,by:(iO&&iO.by)||'mgr',brk,cx:!!$('#ecx').checked,memo:v('em')||'',...(!FB&&!iO&&wageOf(s,dkey(iD))?{wage:wageOf(s,dkey(iD))}:{})};
+    if(!await put('punches',X.i||uid(),iB))return;
+    if(oa){const oB={...strip(oO),sid:s.id,name:s.name,type:'out',at:oa,day:dkey(new Date(oa)),month,by:(oO&&oO.by)||'mgr'};if(!await put('punches',X.o||uid(),oB))return}
+    else if(X.o)await del('punches',X.o);
+    if(month!==S.month){S.month=month;subMonth()}close();toast('저장했어요')},
+  async delShift(){const X=S.ex;if(!X||!S.mgr)return;if(X.i&&!await del('punches',X.i))return;if(X.o&&!await del('punches',X.o))return;close();toast('근무를 지웠어요')},
   togHid(){S.showHid=!S.showHid;render()},
   async delRecipe(){if(await del('recipes',S.sel))close()},
   openMan(b){const m=S.manuals.find(x=>x.id===b.dataset.id);if(!m)return;S.sel=m.id;
