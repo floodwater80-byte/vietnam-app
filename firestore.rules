@@ -16,7 +16,13 @@ service cloud.firestore {
       allow update: if isAdmin();
     }
     // 관리자만
-    match /recipes/{id} { allow read, write: if isAdmin(); }
+    // 레시피: 원하님(관리자 목록 첫 줄)은 전부, 다른 관리자는 pub=true(소스·육수~양파절임)만
+    function isOwner() { return isAdmin() && request.auth.token.email == adminList()[0]; }
+    match /recipes/{id} {
+      allow read: if isOwner() || (isAdmin() && resource.data.pub == true);
+      allow create, update: if isOwner() || (isAdmin() && request.resource.data.pub == true && (resource == null || resource.data.pub == true));
+      allow delete: if isOwner();
+    }
     match /est/{id} { allow read, write: if isAdmin(); }
     match /wages/{id}   { allow read, write: if isAdmin(); }
     // 직원 본인 급여: 문서 이름이 '직원id_비밀번호'라서 비밀번호를 아는 본인만 열 수 있어요 (목록 보기 금지)

@@ -234,11 +234,12 @@ function fail(e){toast(e&&(e.code==='invalid_argument'||e.code==='permission-den
 function listen(key,q,fn){subs[key]&&subs[key]();subs[key]=q.onSnapshot(fn,e=>fail(e))}
 const docs=s=>s.docs.map(d=>({id:d.id,...d.data()}));
 const isAdm=()=>!FB||S.admin;
+const isOwner=()=>!FB||(!!S.email&&(S.admins||[])[0]===S.email);
 function subMonth(){if(!db)return syncLocal();listen('punches',db.collection('punches').where('month','==',S.month),s=>{S.punches=docs(s);render()});
   listen('repDone',db.collection('reportsDone').where('month','==',S.month),s=>{S.repDone=docs(s);render()});
   if(isAdm()){listen('ledger',db.collection('ledger').where('month','==',S.month),s=>{S.ledger=docs(s);render()});
     listen('reports',db.collection('reports').where('month','==',S.month),s=>{S.reports=docs(s);render()})}}
-function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger'),s=>{S.estLed=docs(s);render()});for(const c of ADMIN_COLS)listen(c,db.collection(c),s=>{S[c]=docs(s);render()});
+function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger'),s=>{S.estLed=docs(s);render()});for(const c of ADMIN_COLS)listen(c,c==='recipes'&&FB&&!isOwner()?db.collection(c).where('pub','==',true):db.collection(c),s=>{S[c]=docs(s);render()});
   if(FB)listen('wages',db.collection('wages'),s=>{S.wages=Object.fromEntries(docs(s).map(d=>[d.id,d]));render()});subMonth()}
 function unsubAdmin(){for(const k of [...ADMIN_COLS,'wages','ledger','reports','estLed'])if(subs[k]){subs[k]();delete subs[k]}S.recipes=[];S.est=[];S.estLed=[];S.wages={};S.ledger=[];S.reports=[]}
 function subDay(){if(!db)return syncLocal();
@@ -275,6 +276,7 @@ async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;
     if(w.pin==null||!w.hist)await db.collection('wages').doc(id).set({hist,tax,pin});
     await db.collection('mine').doc(id+'_'+pin).set({sid:id,hist,tax});
     if('wage' in x||'pin' in x||'tax' in x){const b={...x};delete b.wage;delete b.pin;delete b.tax;b.hasPin=!!pin;await db.collection('staff').doc(id).set(b)}}
+  if(isOwner()){const rs=await db.collection('recipes').get();for(const d of rs.docs){const x=d.data();if(x.pub==null)await db.collection('recipes').doc(d.id).update({pub:Number(x.order)<=5.6})}}
   const ps=await db.collection('punches').orderBy('wage').get();
   for(const d of ps.docs){const p=d.data();const s={id:p.sid};S.wages[p.sid]=S.wages[p.sid]||{hist:cur[p.sid]||[]};if(Number(p.wage)===wageOf(s,p.day))await db.collection('punches').doc(d.id).update({wage:firebase.firestore.FieldValue.delete()})}
 }catch(e){console.warn('migrate',e)}}
@@ -728,7 +730,7 @@ const A={
   async saveRecipe(){const name=v('rn');if(!name){toast('메뉴 이름을 넣어 주세요');return}
     const ing=$('#ri').value.split('\n').map(l=>l.split(/,|\t/).map(x=>x.trim())).filter(r=>r[0]).map(([n,q,u])=>({n,q:q??'',u:u??''}));
     const old=S.recipes.find(x=>x.id===S.sel)||{};
-    if(await put('recipes',S.sel||uid(),{order:old.order??999,price:v('rp'),warn:[],name,cat:v('rc')||'기타',yield:v('ry'),ing,steps:$('#rs').value.trim(),note:$('#rm').value.trim()}))close()},
+    if(await put('recipes',S.sel||uid(),{pub:!isOwner()?true:(old.pub!=null?old.pub:(v('rc')||'')==='배치(반제품)'),order:old.order??999,price:v('rp'),warn:[],name,cat:v('rc')||'기타',yield:v('ry'),ing,steps:$('#rs').value.trim(),note:$('#rm').value.trim()}))close()},
   async delRecipe(){if(await del('recipes',S.sel))close()},
   openMan(b){const m=S.manuals.find(x=>x.id===b.dataset.id);if(!m)return;S.sel=m.id;
     sheet(esc(m.title),`${m.sub?`<p class="mute">${esc(m.sub)}</p>`:''}<p class="pre">${esc(m.body||'')}</p>${S.mgr?'<div class="act"><button class="btn" data-a="editMan" data-id="'+esc(m.id)+'">수정</button></div>':''}`)},
