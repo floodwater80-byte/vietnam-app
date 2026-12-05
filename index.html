@@ -745,10 +745,13 @@ function nextQueued(){const x=S.queue&&S.queue.shift();if(!x)return;const dup=S.
   A.editLedger(null,x);const h=$('#sheet h3');if(h)h.firstChild.textContent=`확인 후 저장 (${S.qn-S.queue.length}/${S.qn})`;
   const top=document.createElement('div');top.className='info';top.textContent=(/^외상입금/.test(x.note)?'⚠ 외상 대금 입금으로 보여요. 명세서로 이미 지출에 들어갔으면 건너뛰세요 (중복).\n':'')+(dup?'⚠ 같은 날짜·금액의 지출이 이미 있어요. 중복인지 확인해 주세요.\n':'')+'사진에서 읽은 내용이에요. 틀린 곳을 고치고 저장해 주세요.';$('#sheet h3').after(top);
   if(S.queue.length){const b=document.createElement('button');b.className='btn';b.dataset.a='skipQueued';b.textContent='이 건 건너뛰기';$('#sheet .act:last-child').append(b)}}
-async function importData(f){let data;try{data=JSON.parse(await f.text())}catch(e){toast('파일을 읽지 못했어요');return}
-  sheet('데이터 가져오는 중','<div class="empty" id="impP">시작…</div>');let n=0;
-  for(const [c,docsObj] of Object.entries(data)){if(c==='cfgPatch'||typeof docsObj!=='object')continue;for(const [id,b] of Object.entries(docsObj)){if(!await put(c,id,b)){close();return}n++;const el=$('#impP');if(el)el.textContent=n+'개 넣는 중…'}}
-  if(data.cfgPatch)await putCfg(data.cfgPatch);close();toast(n+'개 항목을 가져왔어요')}
+async function importData(f){let data,raw='';try{raw=String(await f.text());data=JSON.parse(raw)}catch(e){toast('내용을 읽지 못했어요 ('+raw.length+'자). 복사가 끝까지 안 됐을 수 있어요');return}
+  sheet('데이터 가져오는 중','<div class="empty" id="impP">시작…</div>');let n=0;const errs=[];
+  for(const [c,docsObj] of Object.entries(data)){if(c==='cfgPatch'||!docsObj||typeof docsObj!=='object')continue;for(const [id,b] of Object.entries(docsObj)){
+    try{if(db)await db.collection(c).doc(id).set(b);else{L[c]=L[c]||{};L[c][id]=b}n++}catch(e){errs.push(c+'/'+id+' · '+(e.code||'')+' '+(e.message||e))}
+    const el=$('#impP');if(el)el.textContent=n+'개 넣는 중…'+(errs.length?' (실패 '+errs.length+')':'')}}
+  if(!db){lsSave();syncLocal()}
+  sheet(errs.length?'일부 실패':'가져오기 완료',`<p>${n}개 항목을 가져왔어요.${errs.length?' 실패 '+errs.length+'개:':''}</p>${errs.length?`<div class="info" style="max-height:240px;overflow:auto">${esc(errs.slice(0,30).join('\n'))}</div>`:''}`)}
 document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';readPhotos(f)}});
 let composing=false;
 document.addEventListener('compositionstart',()=>{composing=true});
