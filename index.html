@@ -389,11 +389,19 @@ function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est|
   if(it.unit==='kg'){if(m){const k=m[1].match(/([\d.]+)\s*kg/i),g=m[1].match(/([\d.]+)\s*g\b/i);per=k?Number(k[1]):g?Number(g[1])/1000:null}else if(/^kg$/i.test(u))per=1}
   else{if(m){const n=m[1].match(/([\d.]+)\s*(개|미|알|마리)/);per=n?Number(n[1]):null}if(per==null&&!m)per=1}
   return per?{it,per}:null}
+/* 가계부 품목 줄 → 재고표 품목 (이름이 같거나, 한 품목만 겹칠 때) */
+function ledOrd(n){n=String(n||'').replace(/\s/g,'');if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
+  const ex=S.orders.filter(o=>nm(o)===n);if(ex.length===1)return ex[0];const c=S.orders.filter(o=>{const a=nm(o);return a.length>=2&&(n.includes(a)||a.includes(n))});return c.length===1?c[0]:null}
+function ordQty(o,q){const s=String(q||'').replace(/,/g,'');const m=s.match(/-?[\d.]+/);if(!m)return 1;const n=+m[0];
+  const kg=/\d\s*(kg|k(?![a-z]))/i.test(s),g=/\d\s*g(?![a-z])/i.test(s)&&!kg;const u=String(o.unit||'');const p=u.match(/([\d.]+)\s*(kg|g)\b/i);
+  if((kg||g)&&p){const per=p[2].toLowerCase()==='kg'?+p[1]:p[1]/1000;return (g?n/1000:n)/per}return n}
+function ordBuys(o,T){let sum=0;const fd=dkey(new Date(T));for(const x of S.estLed||[]){const d=String(x.date||'');if(d<fd||(d===fd&&(x.at||0)<=T))continue;
+  for(const i of x.items||[]){const t=ledOrd(i.n);if(t&&t.id===o.id){const q=ordQty(o,i.q);if(isFinite(q))sum+=q}}}return sum}
 function autoVal(o){const L=ordEst(o);if(L){const c=estCalc(L.it);if(!c)return null;return Math.max(0,c.left)/L.per}
   /* 메뉴와 연결 안 된 품목: 실사 두 번 사이에 줄어든 양으로 하루 사용량(rate)을 스스로 배워서 깎아요 */
-  const r=Number(o.rate);const v=(S.stockDoc.c||{})[o.id];if(!r||v==null||v==='')return null;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)return null;return Math.max(0,Number(v)-r*Math.max(0,(Date.now()-T)/864e5))}
-/* 남은 수량: 오늘 직접 넣은 값이 있으면 그것, 없으면 자동 예상값 */
-function effVal(o){const v=stockVal(o.id);const tt=(S.stockDoc.t||{})[o.id];const fresh=v!==''&&(o.id in S.pend||(!!tt&&dkey(new Date(tt))===S.today));if(fresh||!S.mgr)return v;const a=autoVal(o);return a==null?v:String(Math.round(a*10)/10)}
+  const r=Number(o.rate)||0;const v=(S.stockDoc.c||{})[o.id];if(v==null||v===''||!isFinite(Number(v)))return null;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)return null;const b=ordBuys(o,T);if(!r&&!b)return null;return Math.max(0,Number(v)+b-r*Math.max(0,(Date.now()-T)/864e5))}
+/* 남은 수량: 방금(30분 안) 넣은 값은 그대로, 그 뒤로는 실사값에서 사용량을 깎고 입고를 더한 자동 예상값 */
+function effVal(o){const v=stockVal(o.id);const tt=(S.stockDoc.t||{})[o.id];const fresh=v!==''&&(o.id in S.pend||(!!tt&&Date.now()-tt<30*6e4));if(fresh||!S.mgr)return v;const a=autoVal(o);return a==null?v:String(Math.round(a*10)/10)}
 function need(o){const v=effVal(o);if(shortVal(o.id))return true;if(v===''||o.min==null||o.min==='')return false;return Number(v)<=Number(o.min)}
 function report(o){const v=effVal(o);return o.th!=null&&o.th!==''&&v!==''&&Number(v)<Number(o.th)}
 const grpList=()=>[...S.groups].sort((a,b)=>(a.order??99)-(b.order??99));
@@ -505,7 +513,7 @@ function shiftForm(sid,day,iId,oId){const s=S.staff.find(x=>x.id===sid);if(!s)re
   <div class="act"><button class="btn pri" style="flex:1" data-a="saveShift">저장</button>${i||o?'<button class="btn" data-a="delShift">근무 삭제</button>':''}</div>`)}
 /* ---------- 예상 재고: 기준 실사 + 이후 구매 - 하루 사용량×보정 ---------- */
 function estParse(q,it){const s=String(q||'').replace(/,/g,'');let m;
-  if(it.unit==='kg'){if((m=s.match(/(-?[\d.]+)\s*kg/i)))return +m[1];if((m=s.match(/(-?[\d.]+)\s*g(?![a-z])/i)))return m[1]/1000}
+  if(it.unit==='kg'){if((m=s.match(/(-?[\d.]+)\s*(kg|k(?![a-z]))/i)))return +m[1];if((m=s.match(/(-?[\d.]+)\s*g(?![a-z])/i)))return m[1]/1000}
   else{if((m=s.match(/(-?[\d.]+)\s*(개|마리|캔|알|ea)/i)))return +m[1];if(it.ml&&(m=s.match(/(-?[\d.]+)\s*(ml|l)(?![a-z])/i)))return m[1]*(m[2].toLowerCase()==='l'?1000:1)/it.ml}
   m=s.match(/-?[\d.]+/);return (m?+m[0]:1)*(Number(it.box)||1)}
 function estBuys(it,fromDate,fromAt){const kw=(it.match||[]).filter(Boolean);let sum=0;const list=[];
@@ -743,7 +751,7 @@ async function flushStock(){if(stBusy){queueStock();return}const pend=S.pend;if(
   const c={...(S.stockDoc.c||{})},s={...(S.stockDoc.s||{})};
   for(const[id,x]of Object.entries(pend)){if('c' in x){if(x.c==='')delete c[id];else c[id]=x.c}if('s' in x){if(x.s)s[id]=true;else delete s[id]}}
   const learn=[];for(const[id,x]of Object.entries(pend)){if(!('c' in x)||x.c==='')continue;const o=S.orders.find(z=>z.id===id);if(!o||ordEst(o))continue;const pv=(S.stockDoc.c||{})[id];const pt=(S.stockDoc.t||{})[id]||S.stockDoc.at;const q=Number(x.c);
-    if(pv!=null&&pv!==''&&pt&&isFinite(q)){const days=(Date.now()-pt)/864e5;const used=Number(pv)-q;if(days>=0.5&&used>=0){const r1=used/days;const r0=Number(o.rate)||0;learn.push([o,r0?r0*0.5+r1*0.5:r1])}}}
+    if(pv!=null&&pv!==''&&pt&&isFinite(q)){const days=(Date.now()-pt)/864e5;const used=Number(pv)+ordBuys(o,pt)-q;if(days>=0.5&&used>=0){const r1=used/days;const r0=Number(o.rate)||0;learn.push([o,r0?r0*0.5+r1*0.5:r1])}}}
   const t={...(S.stockDoc.t||{})};for(const[id,x]of Object.entries(pend))if('c' in x)t[id]=Date.now();
   const body={date:S.today,c,s,t,by:who()||'',at:Date.now()};
   let ok=false;if(db){if(await put('stock',S.today,body)){S.stockDoc=body;S.stockFrom=null;for(const id of Object.keys(pend))if(S.pend[id]===pend[id])delete S.pend[id];ok=true}}
@@ -1022,7 +1030,7 @@ async function readPhotos(files){if(!AI||!files.length)return;const max=AIlim.ma
   const prompt=`다음 이미지는 베트남 음식점 '비엣남'의 지출 증빙이에요(네이버·쿠팡 결제 내역 캡처, 거래명세서, 영수증 등). 오늘은 ${S.today}예요. 연도가 없으면 올해로 보세요.
 결제(주문) 1건마다 객체 하나로, 아래 JSON 배열만 답해 주세요. 다른 말은 쓰지 마세요.
 [{"date":"YYYY-MM-DD","vendor":"판매처/거래처 이름","source":"네이버|쿠팡|거래명세서|카드|현금|계좌이체|기타","cat":"${CATS.join('|')}","total":실제 결제 금액(원, 숫자),"items":[{"n":"품목명","q":"수량/규격","amt":금액 숫자}],"note":"읽기 애매한 점이 있으면 짧게"}]
-규칙: 쿠폰·할인 반영된 최종 결제금액을 total에. 취소·환불 건은 total을 음수로. 같은 주문이 여러 장에 걸쳐 있으면 하나로 합치세요. 읽을 수 없는 이미지는 건너뛰세요. 거래처(야채가게, 다민푸드, 아시아푸드 등)에 외상 대금을 한꺼번에 보낸 계좌이체·입금 내역이면 note를 '외상입금'으로 시작하세요(명세서로 이미 지출에 들어간 돈이에요).`;
+규칙: 쿠폰·할인 반영된 최종 결제금액을 total에. 취소·환불 건은 total을 음수로. 같은 주문이 여러 장에 걸쳐 있으면 하나로 합치세요. 읽을 수 없는 이미지는 건너뛰세요. 거래처(야채가게, 다민푸드, 아시아푸드 등)에 외상 대금을 한꺼번에 보낸 계좌이체·입금 내역이면 note를 '외상입금'으로 시작하세요(명세서로 이미 지출에 들어간 돈이에요). 손글씨 전표의 수량은 단위까지 적어 주세요: b·B·box=박스, k·K=kg, 단·봉·개는 그대로 (예: "5박스", "1kg", "2단"). 품목명은 가능하면 우리 발주표 이름으로 맞춰 주세요(예: 청양→청양고추): ${S.orders.map(o=>String(o.name).replace(/\s*\(.*?\)/g,'')).join(', ')}.`;
   try{const r=await AI.json(prompt,{images:list,cache:false});const arr=(Array.isArray(r)?r:[r]).filter(x=>x&&typeof x==='object');
     if(!arr.length){sheet('읽은 내용이 없어요','<div class="empty">지출 내역을 찾지 못했어요. 다른 사진으로 해 보세요.</div>');return}
     S.queue=arr.map(x=>({date:/^\d{4}-\d{2}-\d{2}$/.test(String(x.date))?String(x.date):S.today,vendor:String(x.vendor||''),source:String(x.source||'기타'),cat:CATS.includes(x.cat)?x.cat:'기타',total:Number(x.total)||0,items:Array.isArray(x.items)?x.items.map(i=>({n:String(i.n||''),q:String(i.q||''),amt:Number(i.amt)||0})):[],note:String(x.note||'')}));
