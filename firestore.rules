@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function adminList() { return get(/databases/$(database)/documents/admins/list).data.emails; }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email != null
+        && exists(/databases/$(database)/documents/admins/list)
+        && request.auth.token.email in adminList();
+    }
+    // 관리자 목록: 처음 구글 로그인한 사람이 첫 관리자
+    match /admins/list {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.token.email != null
+        && request.resource.data.emails == [request.auth.token.email];
+      allow update: if isAdmin();
+    }
+    // 관리자만
+    match /recipes/{id} { allow read, write: if isAdmin(); }
+    match /est/{id} { allow read, write: if isAdmin(); }
+    match /wages/{id}   { allow read, write: if isAdmin(); }
+    match /ledger/{id}  { allow read, write: if isAdmin(); }
+    match /reports/{id} { allow read: if isAdmin(); allow create, update: if signedIn(); }
+    // 모두 읽기, 관리자만 고치기
+    match /staff/{id}   { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /lists/{id}   { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /groups/{id}  { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /orders/{id}  { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /manuals/{id} { allow read: if signedIn(); allow write: if isAdmin(); }
+    match /store/{id}   { allow read: if signedIn(); allow write: if isAdmin(); }
+    // 출퇴근: 누구나 기록, 고치고 지우기는 관리자
+    match /punches/{id} { allow read, create: if signedIn(); allow update, delete: if isAdmin(); }
+    // 매일 쓰는 것: 직원 누구나
+    match /checks/{id}      { allow read, write: if signedIn(); }
+    match /stock/{id}       { allow read, write: if signedIn(); }
+    match /preps/{id}       { allow read: if signedIn(); allow create, delete: if isAdmin(); allow update: if signedIn(); }
+    match /memos/{id}       { allow read, write: if signedIn(); }
+    match /reportsDone/{id} { allow read, write: if signedIn(); }
+  }
+}
