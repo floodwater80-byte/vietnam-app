@@ -265,7 +265,7 @@ async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u
   if(email){try{const ref=db.collection('admins').doc('list');const d=await ref.get();
       if(!d.exists){await ref.set({emails:[email]});ok=true;toast('첫 관리자로 등록됐어요')}else{const l=d.data().emails||[];S.admins=l;ok=l.includes(email)}}catch(e){ok=false}
     if(!ok)toast('관리자로 등록된 계정이 아니에요: '+email)}
-  const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){subAdmin();try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
+  const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}subAdmin()}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
 let migrated=false;
 async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
@@ -459,10 +459,10 @@ function ledger(){
 function recipe(){
   if(!canRecipe())return `<div class="card" style="margin-top:18px;text-align:center"><h2 style="justify-content:center">🔒 레시피는 관리자로 지정된 직원만 볼 수 있어요</h2><p class="mute">${FB?'관리자는 위쪽 ‘관리자 로그인’으로 구글 로그인해 주세요.':me()?'매니저에게 관리자 지정을 요청해 주세요.':'홈에서 ‘나로 지정하기’를 먼저 해 주세요.'}</p></div>`;
   const q=S.q.trim();const cats=['전체',...new Set(S.recipes.map(r=>r.cat||'기타'))];
-  const list=S.recipes.filter(r=>(S.rcat==='전체'||(r.cat||'기타')===S.rcat)&&(!q||(r.name+(r.cat||'')+(r.ing||[]).map(i=>i.n).join(' ')).includes(q))).sort((a,b)=>(a.order??999)-(b.order??999)||String(a.name).localeCompare(b.name,'ko'));
+  const isPub=r=>r.pub!=null?r.pub===true:Number(r.order??999)<=5.6;const hid=S.recipes.filter(r=>!isPub(r)).length;const list=S.recipes.filter(r=>(S.showHid||isPub(r))&&(S.rcat==='전체'||(r.cat||'기타')===S.rcat)&&(!q||(r.name+(r.cat||'')+(r.ing||[]).map(i=>i.n).join(' ')).includes(q))).sort((a,b)=>(a.order??999)-(b.order??999)||String(a.name).localeCompare(b.name,'ko'));
   return `<input class="search" id="q" placeholder="메뉴나 재료로 찾기" value="${esc(S.q)}">
   <div class="tabs">${cats.map(c=>`<button class="${c===S.rcat?'on':''}" data-a="rcat" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>
-  ${S.mgr?'<div class="act"><button class="btn pri" data-a="editRecipe">+ 레시피 추가</button></div>':''}
+  ${S.mgr?`<div class="act"><button class="btn pri" data-a="editRecipe">+ 레시피 추가</button>${isOwner()&&hid?`<button class="btn" data-a="togHid">${S.showHid?'비하인드 레시피 숨기기':'비하인드 레시피 보기 ('+hid+')'}</button>`:''}</div>`:''}
   ${list.length?`<div class="grid">${list.map(r=>`<button class="mcard" data-a="openRecipe" data-id="${esc(r.id)}"><span class="num">${esc(String(r.name).slice(0,1))}</span><span><b>${esc(r.name)}</b><span>${r.price?esc(r.price)+' · ':''}재료 ${(r.ing||[]).length}개${r.warn&&r.warn.length?' · <b style="color:var(--red)">확인 필요</b>':''}</span></span></button>`).join('')}</div>`:`<div class="empty">${S.recipes.length?'찾는 레시피가 없어요.':'레시피가 아직 없어요.<br>관리자 모드에서 추가할 수 있어요.'}</div>`}`}
 function more(){
   const man=[...S.manuals].sort((a,b)=>(a.order??99)-(b.order??99));const ls_=[...S.lists].sort((a,b)=>(a.order??99)-(b.order??99));
@@ -731,6 +731,7 @@ const A={
     const ing=$('#ri').value.split('\n').map(l=>l.split(/,|\t/).map(x=>x.trim())).filter(r=>r[0]).map(([n,q,u])=>({n,q:q??'',u:u??''}));
     const old=S.recipes.find(x=>x.id===S.sel)||{};
     if(await put('recipes',S.sel||uid(),{pub:!isOwner()?true:(old.pub!=null?old.pub:(v('rc')||'')==='배치(반제품)'),order:old.order??999,price:v('rp'),warn:[],name,cat:v('rc')||'기타',yield:v('ry'),ing,steps:$('#rs').value.trim(),note:$('#rm').value.trim()}))close()},
+  togHid(){S.showHid=!S.showHid;render()},
   async delRecipe(){if(await del('recipes',S.sel))close()},
   openMan(b){const m=S.manuals.find(x=>x.id===b.dataset.id);if(!m)return;S.sel=m.id;
     sheet(esc(m.title),`${m.sub?`<p class="mute">${esc(m.sub)}</p>`:''}<p class="pre">${esc(m.body||'')}</p>${S.mgr?'<div class="act"><button class="btn" data-a="editMan" data-id="'+esc(m.id)+'">수정</button></div>':''}`)},
