@@ -232,7 +232,7 @@ function syncLocal(){for(const c of COLS)S[c]=Object.entries(L[c]).map(([id,v])=
   S.est=Object.entries(L.est).filter(([id])=>!id.startsWith('_')).map(([id,v])=>({id,...v}));S.estMeta=Object.fromEntries(Object.entries(L.est).filter(([id])=>id.startsWith('_')).map(([id,v])=>[id,{id,...v}]));S.estLed=Object.entries(L.ledger).map(([id,v])=>({id,...v}));
   S.memos=Object.entries(L.memos).map(([id,v])=>({id,...v})).sort((a,b)=>b.at-a.at).slice(0,30);
   S.checks=Object.entries(L.checks).map(([id,v])=>({id,...v})).filter(c=>c.date===S.today);
-  if(L.stock[S.today]){S.stockDoc=L.stock[S.today];S.stockFrom=null}else{const k=Object.keys(L.stock).filter(d=>d<S.today).sort().pop();S.stockDoc=k?{c:L.stock[k].c||{},s:L.stock[k].s||{}}:{};S.stockFrom=k||null}S.cfg=L.cfg;render()}
+  if(L.stock[S.today]){S.stockDoc=L.stock[S.today];S.stockFrom=null}else{const k=Object.keys(L.stock).filter(d=>d<S.today).sort().pop();S.stockDoc=k?{c:L.stock[k].c||{},s:L.stock[k].s||{},t:L.stock[k].t||{},by:L.stock[k].by,at:L.stock[k].at}:{};S.stockFrom=k||null}S.cfg=L.cfg;render()}
 /* 오늘 재고 기록이 아직 없으면 가장 최근 날짜 값을 이어서 보여줘요 (날이 바뀌어도 남은 수량이 사라지지 않게) */
 async function prevStock(day){const d0=new Date(day+'T00:00');for(let i=1;i<=31;i++){const k=dkey(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()-i));try{const d=await db.collection('stock').doc(k).get();if(d.exists)return{day:k,d:d.data()}}catch(e){return null}}return null}
 async function put(col,id,body){
@@ -258,7 +258,7 @@ function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger'),s=>{S.
 function unsubAdmin(){for(const k of [...ADMIN_COLS,'wages','ledger','reports','estLed'])if(subs[k]){subs[k]();delete subs[k]}S.recipes=[];S.est=[];S.estLed=[];S.wages={};S.ledger=[];S.reports=[]}
 function subDay(){if(!db)return syncLocal();
   listen('checks',db.collection('checks').where('date','==',S.today),s=>{S.checks=docs(s);render()});
-  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;S.stockReady=true;render();return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;S.stockReady=true;render()});
+  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;S.stockReady=true;render();if(S.mgr&&migrated){clearTimeout(sbT);sbT=setTimeout(()=>syncBases().catch(()=>{}),3000)}return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},t:prev.d.t||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;S.stockReady=true;render()});
   listen('memos',db.collection('memos').orderBy('at','desc').limit(30),s=>{S.memos=docs(s);render()})}
 async function boot(){
   let api=null;const fc=window.FIREBASE_CONFIG;
@@ -281,6 +281,11 @@ async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u
     if(!ok)toast('관리자로 등록된 계정이 아니에요: '+email)}
   const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}subAdmin()}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
 let migrated=false;
+/* 재고표에 적어 둔 실사값이 예상 재고 기준보다 새것이면 그걸 기준으로 맞춰요 (보정 학습 없이 시작점만) */
+let sbTry=0,sbT=null;async function syncBases(){if(!S.mgr||!db)return;if(!S.stockReady||!S.orders.length||!S.est.length){if(++sbTry<20)setTimeout(()=>syncBases().catch(()=>{}),2500);return}
+  for(const o of S.orders){const L=ordEst(o);if(!L)continue;const v=(S.stockDoc.c||{})[o.id];if(v==null||v===''||!isFinite(Number(v)))continue;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)continue;
+    const it=L.it;if(it.base&&it.base.at>=T-60000)continue;const qty=Math.round(Number(v)*L.per*1000)/1000;
+    await put('est',it.id,{...stripId(it),base:{qty,at:T,date:dkey(new Date(T))},hist:[{date:dkey(new Date(T)),at:T,qty,est:null,used:null,factor:Number(it.factor)||1,by:'재고표 실사'},...(it.hist||[])].slice(0,30)})}}
 /* 음료·주류도 판매 1개 = 1캔/병으로 예상 재고에 넣어요. 지금 재고표에 적힌 수량을 시작값으로 써요. */
 const DRINKS=[{"id": "ed01", "oid": "d01", "name": "펩시콜라", "pos": "콜라", "box": 24, "match": ["펩시콜라"]}, {"id": "ed02", "oid": "d02", "name": "펩시제로 라임", "pos": "제로콜라", "box": 24, "match": ["펩시제로", "제로콜라"]}, {"id": "ed03", "oid": "d03", "name": "칠성사이다", "pos": "사이다", "box": 24, "match": ["칠성사이다"]}, {"id": "ed04", "oid": "d04", "name": "칠성사이다 제로", "pos": "제로사이다", "box": 24, "match": ["사이다 제로", "제로사이다"]}, {"id": "ed05", "oid": "d05", "name": "창 맥주", "pos": "Chang 맥주", "box": 24, "match": ["창 맥주", "Chang"]}, {"id": "ed06", "oid": "d06", "name": "산미구엘", "pos": "산미구엘", "box": 24, "match": ["산미구엘"]}, {"id": "ed07", "oid": "d07", "name": "타이거 맥주", "pos": "타이거 맥주", "box": 24, "match": ["타이거 맥주", "타이거맥주"]}, {"id": "ed08", "oid": "d08", "name": "카스", "pos": "카스", "box": 24, "match": ["카스"]}, {"id": "ed09", "oid": "d09", "name": "참이슬", "pos": "참이슬", "box": 20, "match": ["참이슬"]}, {"id": "ed10", "oid": "d10", "name": "좋은데이", "pos": "좋은데이", "box": 20, "match": ["좋은데이"]}];
 async function migrateDrinks(){if(!S.stockReady||!S.cfgReady||!S.orders.length){setTimeout(()=>migrateDrinks().catch(()=>{}),2500);return}if((S.cfg||{}).drinksV>=1||S.drinkBusy)return;S.drinkBusy=true;
@@ -302,7 +307,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await syncBases()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -372,8 +377,25 @@ const md=at=>{const d=new Date(at);return (d.getMonth()+1)+'/'+d.getDate()+' '+h
 /* 재고 */
 const stockVal=id=>id in S.pend?S.pend[id].c:((S.stockDoc.c||{})[id]??'');
 const shortVal=id=>id in S.pend&&'s' in S.pend[id]?S.pend[id].s:!!(S.stockDoc.s||{})[id];
-function need(o){const v=stockVal(o.id);if(shortVal(o.id))return true;if(v===''||o.min==null||o.min==='')return false;return Number(v)<=Number(o.min)}
-function report(o){const v=stockVal(o.id);return o.th!=null&&o.th!==''&&v!==''&&Number(v)<Number(o.th)}
+/* 실사 반영 + 자동 보정 (예상 남은 양의 '실사'와 재고표 남은 수량 입력이 같은 길로 들어와요) */
+async function estApply(it,qv,by){const c=estCalc(it);let f=Number(it.factor)||1;
+  let used=null;if(c&&c.days>=1){const real=it.base.qty+c.buy.sum-qv;used=real>0?Math.round(real*1000)/1000:null;const pred=c.use;if(pred>0&&real>0){const t=f*real/pred;const w=c.days>=3?0.5:0.25;f=Math.min(5,Math.max(0.2,f*(1-w)+t*w))}}
+  if(c&&c.days<1)f=Number(it.factor)||1;
+  const now=Date.now();const hist=[{date:S.today,at:now,qty:qv,est:c?Math.round(c.left*100)/100:null,used,factor:Math.round(f*1000)/1000,by:by||who()||''},...(it.hist||[])].slice(0,30);
+  return (await put('est',it.id,{...stripId(it),base:{qty:qv,at:now,date:S.today},factor:Math.round(f*1000)/1000,hist}))?{c,f}:null}
+/* 재고표 품목 ↔ 예상 재고 연결: 1 재고표 단위 = 몇 (예상 재고 단위)인지 */
+function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it)return null;
+  const u=String(o.unit||'');const m=u.match(/\(([^)]*)\)/);let per=null;
+  if(it.unit==='kg'){if(m){const k=m[1].match(/([\d.]+)\s*kg/i),g=m[1].match(/([\d.]+)\s*g\b/i);per=k?Number(k[1]):g?Number(g[1])/1000:null}else if(/^kg$/i.test(u))per=1}
+  else{if(m){const n=m[1].match(/([\d.]+)\s*(개|미|알|마리)/);per=n?Number(n[1]):null}if(per==null&&!m)per=1}
+  return per?{it,per}:null}
+function autoVal(o){const L=ordEst(o);if(L){const c=estCalc(L.it);if(!c)return null;return Math.max(0,c.left)/L.per}
+  /* 메뉴와 연결 안 된 품목: 실사 두 번 사이에 줄어든 양으로 하루 사용량(rate)을 스스로 배워서 깎아요 */
+  const r=Number(o.rate);const v=(S.stockDoc.c||{})[o.id];if(!r||v==null||v==='')return null;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)return null;return Math.max(0,Number(v)-r*Math.max(0,(Date.now()-T)/864e5))}
+/* 남은 수량: 오늘 직접 넣은 값이 있으면 그것, 없으면 자동 예상값 */
+function effVal(o){const v=stockVal(o.id);const tt=(S.stockDoc.t||{})[o.id];const fresh=v!==''&&(o.id in S.pend||(!!tt&&dkey(new Date(tt))===S.today));if(fresh||!S.mgr)return v;const a=autoVal(o);return a==null?v:String(Math.round(a*10)/10)}
+function need(o){const v=effVal(o);if(shortVal(o.id))return true;if(v===''||o.min==null||o.min==='')return false;return Number(v)<=Number(o.min)}
+function report(o){const v=effVal(o);return o.th!=null&&o.th!==''&&v!==''&&Number(v)<Number(o.th)}
 const grpList=()=>[...S.groups].sort((a,b)=>(a.order??99)-(b.order??99));
 const itemsOf=g=>S.orders.filter(o=>o.grp===g).sort((a,b)=>(a.order??99)-(b.order??99)||String(a.name).localeCompare(b.name,'ko'));
 
@@ -606,16 +628,16 @@ function orderBase(){
   const q=S.q.trim();const gs=grpList();const shortN=S.orders.filter(need).length;const repN=S.orders.filter(report).length;
   const shown=gs.filter(g=>S.grp==='전체'||g.id===S.grp);const sd=S.stockDoc;
   const body=shown.map(g=>{const its=itemsOf(g.id).filter(o=>!q||o.name.includes(q));if(!its.length)return '';
-    return `<p class="cat">${esc(g.name)}${g.note?` <span class="mute" style="font-weight:400">· ${esc(g.note)}</span>`:''}${S.mgr?` <button class="ghost" data-a="editGroup" data-id="${esc(g.id)}">수정</button>`:''}</p><div class="card" style="margin-top:6px;padding:4px 14px">${its.map(o=>{const v=stockVal(o.id);const n=need(o),r=report(o);
+    return `<p class="cat">${esc(g.name)}${g.note?` <span class="mute" style="font-weight:400">· ${esc(g.note)}</span>`:''}${S.mgr?` <button class="ghost" data-a="editGroup" data-id="${esc(g.id)}">수정</button>`:''}</p><div class="card" style="margin-top:6px;padding:4px 14px">${its.map(o=>{const v=stockVal(o.id);const ev=effVal(o);const n=need(o),r=report(o);
     const un=String(o.unit||'개');const us=un.replace(/\(.*\)/,'');const ud=(un.match(/\((.*)\)/)||[])[1];
     return `<div class="row"><span class="grow"><b>${esc(o.name)}</b>${estDays(o)}${ud?`<br><span class="mute" style="font-size:12px">1${esc(us)} = ${esc(ud)}</span>`:''}</span>
     <input class="qty qmin" type="number" inputmode="decimal" id="mn-${esc(o.id)}" data-min="${esc(o.id)}" placeholder="최소" value="${esc(o.min??'')}" aria-label="${esc(o.name)} 최소 재고" ${S.mgr?'':'disabled title="관리자만 바꿀 수 있어요"'}>
-    <span class="qwrap"><input class="qty" type="number" inputmode="decimal" id="st-${esc(o.id)}" data-st="${esc(o.id)}" placeholder="남은" value="${esc(v)}" aria-label="${esc(o.name)} 남은 수량 (${esc(us)})"><span class="unit">${esc(us)}</span></span>
+    <span class="qwrap"><input class="qty" type="number" inputmode="decimal" id="st-${esc(o.id)}" data-st="${esc(o.id)}" placeholder="${ev!==v&&ev!==''?'≈'+esc(ev):'남은'}" value="${esc(ev!==v?'':v)}" ${ev!==v?'style="border-style:dashed"':''} aria-label="${esc(o.name)} 남은 수량 (${esc(us)})"><span class="unit">${esc(us)}</span></span>
     <button class="tog ${shortVal(o.id)?'on':''}" data-a="short" data-id="${esc(o.id)}" aria-label="${esc(o.name)} 부족 표시">부족</button>
-    <span class="need ${n||r?'y':'z'}" data-a="editMin" data-id="${esc(o.id)}" style="cursor:pointer" title="발주 기준 바꾸기">${n?'발주':r?'보고':v!==''?'OK':'–'}</span>${S.mgr?`<button class="ghost" data-a="editOrder" data-id="${esc(o.id)}">수정</button>`:''}</div>`}).join('')}</div>`}).join('');
+    <span class="need ${n||r?'y':'z'}" data-a="editMin" data-id="${esc(o.id)}" style="cursor:pointer" title="발주 기준 바꾸기">${n?'발주':r?'보고':ev!==''?'OK':'–'}</span>${S.mgr?`<button class="ghost" data-a="editOrder" data-id="${esc(o.id)}">수정</button>`:''}</div>`}).join('')}</div>`}).join('');
   return `<input class="search" id="q" placeholder="품목 찾기" value="${esc(S.q)}">
   <div class="tabs">${[{id:'전체',name:'전체'},...gs].map(g=>`<button class="${g.id===S.grp?'on':''}" data-a="grp" data-c="${esc(g.id)}">${esc(g.name)}</button>`).join('')}</div>
-  <p class="mute" style="margin:4px 2px 0">왼쪽 칸은 최소 재고, 오른쪽 칸은 지금 남은 수량이에요. 남은 수량이 최소 이하면 빨간 ‘발주’로 바뀌어요.${sd.by?` 마지막 입력: ${esc(sd.by)} ${sd.at?(S.stockFrom?Number(S.stockFrom.slice(5,7))+'/'+Number(S.stockFrom.slice(8))+' ':'')+hm(sd.at):''}`:''}</p>
+  <p class="mute" style="margin:4px 2px 0">왼쪽 칸은 최소 재고, 오른쪽 칸은 지금 남은 수량이에요. 남은 수량이 최소 이하면 빨간 ‘발주’로 바뀌어요.${S.mgr?' 흐린 ≈숫자는 마지막 실사에서 그 뒤 판매·사용량을 깎고 입고를 더한 자동 예상값이에요. 직접 세서 넣으면 그 숫자로 다시 시작하고 계산이 보정돼요.':''}${sd.by?` 마지막 입력: ${esc(sd.by)} ${sd.at?(S.stockFrom?Number(S.stockFrom.slice(5,7))+'/'+Number(S.stockFrom.slice(8))+' ':'')+hm(sd.at):''}`:''}</p>
   ${S.mgr?'<div class="act"><button class="btn pri" data-a="editOrder">+ 품목 추가</button><button class="btn" data-a="editGroup">+ 분류 추가</button><button class="btn" data-a="bulk">엑셀에서 붙여넣기</button></div>':''}
   ${body||`<div class="empty">${S.orders.length?'찾는 품목이 없어요.':'발주표가 비어 있어요.'}</div>`}
   ${S.orders.length?`<div class="act sticky"><button class="btn pri" data-a="copyOrder" style="flex:1;min-height:52px">발주 목록 복사 (${shortN})</button><button class="btn" data-a="copyReport" style="flex:1;min-height:52px">재고 보고 복사${repN?' ('+repN+')':''}</button></div>`:''}`}
@@ -709,9 +731,14 @@ function queueStock(){clearTimeout(stT);stT=setTimeout(flushStock,700)}
 async function flushStock(){if(stBusy){queueStock();return}const pend=S.pend;if(!Object.keys(pend).length)return;stBusy=true;
   const c={...(S.stockDoc.c||{})},s={...(S.stockDoc.s||{})};
   for(const[id,x]of Object.entries(pend)){if('c' in x){if(x.c==='')delete c[id];else c[id]=x.c}if('s' in x){if(x.s)s[id]=true;else delete s[id]}}
-  const body={date:S.today,c,s,by:who()||'',at:Date.now()};
-  if(db){if(await put('stock',S.today,body)){S.stockDoc=body;for(const id of Object.keys(pend))if(S.pend[id]===pend[id])delete S.pend[id]}}
-  else{L.stock[S.today]=body;lsSave();S.pend={};syncLocal()}
+  const learn=[];for(const[id,x]of Object.entries(pend)){if(!('c' in x)||x.c==='')continue;const o=S.orders.find(z=>z.id===id);if(!o||ordEst(o))continue;const pv=(S.stockDoc.c||{})[id];const pt=(S.stockDoc.t||{})[id]||S.stockDoc.at;const q=Number(x.c);
+    if(pv!=null&&pv!==''&&pt&&isFinite(q)){const days=(Date.now()-pt)/864e5;const used=Number(pv)-q;if(days>=0.5&&used>=0){const r1=used/days;const r0=Number(o.rate)||0;learn.push([o,r0?r0*0.5+r1*0.5:r1])}}}
+  const t={...(S.stockDoc.t||{})};for(const[id,x]of Object.entries(pend))if('c' in x)t[id]=Date.now();
+  const body={date:S.today,c,s,t,by:who()||'',at:Date.now()};
+  let ok=false;if(db){if(await put('stock',S.today,body)){S.stockDoc=body;S.stockFrom=null;for(const id of Object.keys(pend))if(S.pend[id]===pend[id])delete S.pend[id];ok=true}}
+  else{L.stock[S.today]=body;lsSave();S.pend={};syncLocal();ok=true}
+  if(ok){if(S.mgr)for(const [o,r] of learn)put('orders',o.id,{...stripId(o),rate:Math.round(r*1000)/1000}).catch(()=>{});
+    if(S.mgr)for(const [id,x] of Object.entries(pend)){if(!('c' in x)||x.c==='')continue;const o=S.orders.find(z=>z.id===id);const L=o&&ordEst(o);const q=Number(x.c);if(L&&isFinite(q))estApply(L.it,Math.round(q*L.per*1000)/1000,(who()||'')+' (재고표)').catch(()=>{})}}
   stBusy=false}
 function setPend(id,patch){const cur=S.pend[id]||{c:stockVal(id),s:shortVal(id)};S.pend[id]={...cur,...patch};queueStock()}
 
@@ -765,10 +792,7 @@ const A={
     let n=0;for(const [d,items] of Object.entries(P.byDay)){const old=(S.estMeta||{})['_sales_'+d];if(!await put('est','_sales_'+d,{date:d,items,at:Date.now(),by:who()||'관리자'}))return;n++}
     S.salesPend=null;close();toast(n+'일치 판매를 반영했어요')},
   async estSave(){const it=S.est.find(x=>x.id===S.sel);const raw=v('eq'),qv=Number(raw.replace(/[^\d.]/g,''));if(!it||raw===''||!isFinite(qv)){toast('남은 양을 숫자로 넣어 주세요');return}
-    const c=estCalc(it);let f=Number(it.factor)||1;
-    let used=null;if(c&&c.days>=1){const real=it.base.qty+c.buy.sum-qv;used=real>0?Math.round(real*1000)/1000:null;const pred=c.use;if(pred>0&&real>0){const t=f*real/pred;const w=c.days>=3?0.5:0.25;f=Math.min(5,Math.max(0.2,f*(1-w)+t*w))}}
-    const now=Date.now();const hist=[{date:S.today,at:now,qty:qv,est:c?Math.round(c.left*100)/100:null,used,factor:Math.round(f*1000)/1000,by:who()||''},...(it.hist||[])].slice(0,30);
-    if(await put('est',it.id,{...stripId(it),base:{qty:qv,at:now,date:S.today},factor:Math.round(f*1000)/1000,hist})){close();toast('저장했어요'+(c?' · 보정 ×'+f.toFixed(2):''))}},
+    const r=await estApply(it,qv);if(r){close();toast('저장했어요'+(r.c?' · 보정 ×'+r.f.toFixed(2):''))}},
   estEdit(){sheet('예상 재고 재료',`<p class="mute">한 줄에 하나: <b>이름, 단위(kg/개), 하루 사용량, 1상자(1B·1판)당 양, 가계부 품목 키워드(/로 여러 개), 1개당 ml(캔만)</b><br>예: 숙주, kg, 10, 3.5, 숙주</p><textarea class="f" id="ee" style="min-height:260px"></textarea><div class="act"><button class="btn pri" data-a="estEditSave">저장</button></div>`);
     $('#ee').value=[...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>[x.name,x.unit,x.perDay,x.box||'',(x.match||[]).join('/'),x.ml||''].join(', ').replace(/(, )+$/,'')).join('\n')},
   async estEditSave(){const lines=$('#ee').value.split('\n').map(l=>l.split(',').map(z=>z.trim())).filter(r=>r[0]);const keep=new Set();
@@ -918,7 +942,7 @@ const A={
     for(const r of rows){const mn=r[1]&&!isNaN(parseFloat(r[1]))?parseFloat(r[1]):null;if(await put('orders',uid(),{grp:g,name:r[0],min:mn,unit:'개',minText:mn==null?(r[1]||''):'',th:null,order:99}))n++;else break}
     close();toast(n+'개 품목을 넣었어요')},
   copyOrder(){const ns=S.orders.filter(need);if(!ns.length){toast('발주할 품목이 없어요');return}const d=new Date();
-    copy(`[비엣남 본점 발주 필요 ${d.getMonth()+1}/${d.getDate()}(${WK[d.getDay()]})]\n`+grpList().map(g=>{const l=itemsOf(g.id).filter(need);return l.length?`\n■ ${g.name}\n`+l.map(o=>{const x=stockVal(o.id);return `- ${o.name}${x!==''?` (남은 ${x}${o.min!=null&&o.min!==''?' / 최소 '+o.min:''})`:' (부족)'}`}).join('\n'):''}).join(''),'발주 목록을 복사했어요')},
+    copy(`[비엣남 본점 발주 필요 ${d.getMonth()+1}/${d.getDate()}(${WK[d.getDay()]})]\n`+grpList().map(g=>{const l=itemsOf(g.id).filter(need);return l.length?`\n■ ${g.name}\n`+l.map(o=>{const x=effVal(o);const un=String(o.unit||'').replace(/\(.*\)/,'');const au=x!==stockVal(o.id);return `- ${o.name}${x!==''?` (남은 ${au?'약 ':''}${x}${un}${o.min!=null&&o.min!==''?' / 최소 '+o.min+un:''})`:' (부족)'}`}).join('\n'):''}).join(''),'발주 목록을 복사했어요')},
   copyReport(){const d=new Date();const lines=[];
     for(const g of grpList()){const l=itemsOf(g.id).filter(o=>stockVal(o.id)!==''||shortVal(o.id));if(l.length)lines.push(`\n■ ${g.name}\n`+l.map(o=>`- ${o.name} ${stockVal(o.id)!==''?stockVal(o.id):'부족'}${report(o)?' ⚠ 기준 미만':need(o)?' (발주 필요)':''}`).join('\n'))}
     if(!lines.length){toast('먼저 남은 수량을 적어 주세요');return}
