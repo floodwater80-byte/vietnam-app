@@ -856,6 +856,8 @@ async function importData(f){let data,raw='';try{raw=String(await f.text());data
       const el=$('#impP');if(el)el.textContent=n+'건 넣는 중…'}
     delete data.shifts}
   for(const [c,docsObj] of Object.entries(data)){if(c==='cfgPatch'||!docsObj||typeof docsObj!=='object')continue;for(const [id,b] of Object.entries(docsObj)){
+    if(c==='ledger'&&b&&b.date){let ex=[];try{if(db){const sn=await db.collection('ledger').where('date','==',b.date).get();ex=docs(sn)}else ex=Object.entries(L.ledger||{}).map(([i,v])=>({id:i,...v})).filter(z=>z.date===b.date)}catch(e){}
+      if(ex.some(z=>z.id!==id&&Number(z.total)===Number(b.total))){skip.push(b.date.slice(5)+' '+(b.vendor||'')+' '+won(b.total));continue}}
     try{if(db)await db.collection(c).doc(id).set(b);else{L[c]=L[c]||{};L[c][id]=b}n++}catch(e){errs.push(c+'/'+id+' · '+(e.code||'')+' '+(e.message||e))}
     const el=$('#impP');if(el)el.textContent=n+'개 넣는 중…'+(errs.length?' (실패 '+errs.length+')':'')}}
   if(!db){lsSave();syncLocal()}
