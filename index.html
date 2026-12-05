@@ -542,7 +542,8 @@ function clockSheet(type){const st=active();
   if(!st.length){sheet(type==='in'?'출근':'퇴근','<div class="empty">등록된 직원이 없어요.</div>');return}
   sheet((type==='in'?'출근':'퇴근')+' · 이름을 눌러 주세요',`<div class="who">${st.map(s=>{const on=isWorking(s.id);const dis=type==='in'?on:!on;return `<button data-a="pick" data-t="${type}" data-id="${esc(s.id)}" ${dis?'disabled':''}>${esc(s.name)}<small>${on?'근무 중':'출근 전'}</small></button>`}).join('')}</div>`)}
 async function punch(s,type,at,by){const d=new Date(at);return put('punches',uid(),{sid:s.id,name:s.name,type,at,day:dkey(d),month:mkey(d),by:by||'self',...(!FB&&wageOf(s,dkey(d))?{wage:wageOf(s,dkey(d))}:{})})}
-async function doPunch(s,type){const now=Date.now();if(mkey(new Date(now))!==S.month){S.month=mkey(new Date(now));subMonth()}
+const ceil15=t=>{const m=Math.floor(t/60000)*60000;const q=15*60000;const d=new Date(m);const off=(d.getMinutes()%15)*60000;return off?m-off+q:m};
+async function doPunch(s,type){const now=type==='out'?ceil15(Date.now()):Date.now();if(mkey(new Date(now))!==S.month){S.month=mkey(new Date(now));subMonth()}
   if(await punch(s,type,now))toast(`${s.name} ${type==='in'?'출근':'퇴근'} ${hm(now)} 기록됐어요`)}
 function drawPay(){const P=S.payData;if(!P)return;const V=S.payView;const ml=m=>m.slice(0,4)+'.'+m.slice(5);
   const body=!P.months.length?'<div class="empty">최근 12개월 기록이 없어요.</div>':V==='month'?P.months.map(m=>{const l=P.by[m];const g=l.reduce((a,x)=>a+x.gross,0),n=l.reduce((a,x)=>a+x.net,0),ms=l.reduce((a,x)=>a+x.ms,0);
@@ -552,7 +553,7 @@ function drawPay(){const P=S.payData;if(!P)return;const V=S.payView;const ml=m=>
   <div class="tabs"><button class="${V==='month'?'on':''}" data-a="payTab" data-v="month">월별</button><button class="${V==='staff'?'on':''}" data-a="payTab" data-v="staff">직원별</button></div>${body}
   <p class="mute">완료된 근무(출근→퇴근)만 계산해요. 공제후 금액은 직원별 공제율(기본 3.3%) 기준 예상이에요.</p>`)}
 function askTime(s,t){const w=t==='in'?'출근':'퇴근';
-  sheet(`${esc(s.name)}님 ${w}`,`<p style="font-size:20px;margin:4px 0 16px">지금 <b>${hm(Date.now())}</b>으로 ${w}할까요?</p><div class="btns"><button class="big ${t}" data-a="yesNow" data-id="${esc(s.id)}" data-t="${t}">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="noNow" data-id="${esc(s.id)}" data-t="${t}">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>`)}
+  sheet(`${esc(s.name)}님 ${w}`,`<p style="font-size:20px;margin:4px 0 16px">${t==='out'?'퇴근은 15분 단위로 올려서 ':'지금 '}<b>${hm(t==='out'?ceil15(Date.now()):Date.now())}</b>으로 ${w}할까요?</p><div class="btns"><button class="big ${t}" data-a="yesNow" data-id="${esc(s.id)}" data-t="${t}">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="noNow" data-id="${esc(s.id)}" data-t="${t}">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>`)}
 function withPin(s,title,go){if(FB&&db){const chk=v=>db.collection('mine').doc(s.id+'_'+v).get().then(d=>{if(d.exists){if(!S.admin){S.wages[s.id]=d.data();ls.set('vn-mykey',s.id+'_'+v)}close();go();return true}return false}).catch(()=>false);
     if(!s.hasPin&&!s.pin){chk('').then(()=>{close();go()});return}
     askPin(`${esc(s.name)} ${title}`,v=>{chk(v).then(ok=>{if(!ok&&pinCb){pinBuf='';drawPin('비밀번호가 달라요')}});return true});return}
