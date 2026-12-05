@@ -538,7 +538,7 @@ function estCard(){if(!S.mgr||!isAdm())return '';const its=[...S.est].sort((a,b)
     ${c?`<span class="hrs ${low?'y':''}" style="min-width:70px">${c.left<=0?'0':fmtQ(c.left,'')}<span class="mute" style="font-weight:400"> ${esc(it.unit)}</span></span>`:''}<button class="btn sm" data-a="estCount" data-id="${esc(it.id)}">실사</button></div>`}).join('');
   return `<div class="card"><h2 data-a="estToggle" style="cursor:pointer">예상 남은 양 <span class="cnt">${S.estOpen?'접기 ▲':'펼치기 ▼'}</span></h2>${S.estOpen?`${rows||'<p class="mute">추적할 재료가 없어요.</p>'}
   <p class="mute" style="margin-top:8px">실사한 양 + 그 뒤 가계부 구매 − 사용량. 판매를 올린 날은 실제 판매 × 메뉴별 재료량으로, 없는 날은 요일별 평균으로 빼요. 주 1회 실사를 넣으면 품목마다 보정값과 안전 여유가 스스로 바뀌어요.${salesDays().length?' 판매 반영 '+salesDays().length+'일 (마지막 '+salesDays().slice(-1)[0].slice(5).replace('-','/')+')':''}</p>
-  <div class="act"><button class="btn pri sm" data-a="salesUp">판매 올리기 (토스포스)</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
+  <div class="act"><button class="btn pri sm" data-a="salesManual">판매 개수 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
 const EST_MAP={i042:'e09',i054:'e10',i055:'e11',i056:'e12',i057:'e13',i062:'e15',i064:'e14',i070:'e17',i071:'e18',i084:'e01',i085:'e05',i087:'e03',i088:'e04',i089:'e07',i090:'e06',i102:'e02',i020:'e08',i028:'e16',i114:'e19'};
 function estDays(o){if(!S.est||!S.est.length)return '';const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it||!it.base)return '';const c=estCalc(it);if(!c||c.daysLeft==null)return '';const d=Math.max(0,c.daysLeft);const need=needDays(it);return ` <span class="mute" style="font-size:11px;font-weight:400;${d<need?'color:#b45309':''}">약 ${d<10?d.toFixed(1):Math.round(d)}일치</span>`}
 function silsaDue(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return [];return [...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).filter(it=>!it.base||Date.now()-(it.base.at||0)>=7*864e5)}
@@ -682,6 +682,18 @@ const A={
     <label class="btn" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin:12px 0">엑셀·CSV 파일 고르기<input type="file" id="salesFile" accept=".xlsx,.xls,.csv,.txt" hidden></label>
     <details><summary class="mute">파일이 안 되면 직접 붙여넣기</summary><textarea class="f" id="salesTxt" placeholder="한 줄에 메뉴 이름과 수량&#10;예: 보양 쌀국수 32" style="min-height:140px"></textarea><div class="act"><button class="btn" data-a="salesPaste">붙여넣은 내용 읽기</button></div></details>
     ${days.length?`<p class="mute" style="margin-top:12px">올린 날: ${days.slice(-10).map(d=>Number(d.slice(5,7))+'/'+Number(d.slice(8))).join(', ')}${days.length>10?' 외 '+(days.length-10)+'일':''}</p>`:''}`)},
+  salesManual(){const T=menuT();const seen={};for(const d of salesDays())for(const [n,q] of Object.entries((S.estMeta['_sales_'+d]||{}).items||{}))seen[n]=(seen[n]||0)+q;
+    const mapped=new Set(Object.values(T.alias));const names=[...Object.keys(seen).sort((a,b)=>seen[b]-seen[a]),...Object.keys(T.alias).filter(n=>!(n in seen)),...[...Object.keys(T.dish),...Object.keys(T.sets)].filter(k=>!mapped.has(k)&&!(k in seen)&&!(k in T.alias))];
+    const y=new Date(Date.now()-864e5);
+    sheet('판매 개수 직접 넣기',`<p class="mute">토스포스 앱 → 매출 → 판매 순위에서 <b>개수</b>를 누르고, 보이는 숫자를 그대로 넣어 주세요. 안 팔린 메뉴는 비워 두면 돼요.</p>
+    <label for="smd">판매 날짜</label><input class="f" id="smd" type="date" value="${dkey(y)}" max="${S.today}">
+    <div style="margin-top:8px">${[...new Set(names)].map((n,i)=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(n)}</span><input class="qty" type="number" inputmode="numeric" data-mq="${esc(n)}" placeholder="0"></div>`).join('')}</div>
+    <label for="smx">목록에 없는 메뉴 (한 줄에 이름과 개수)</label><textarea class="f" id="smx" placeholder="예: 비엣남 보양쌀국수 32"></textarea>
+    <div class="act"><button class="btn pri" style="flex:1" data-a="salesManualGo">다음</button></div>`)},
+  salesManualGo(){const d=v('smd');if(!d){toast('날짜를 넣어 주세요');return}const rows=[['일자','메뉴','수량']];
+    document.querySelectorAll('[data-mq]').forEach(i=>{const q=Number(i.value);if(q>0)rows.push([d,i.dataset.mq,q])});
+    for(const l of (($('#smx')||{}).value||'').split('\n')){const m=l.trim().match(/^(.*?)[\s,]+([\d.]+)\s*개?$/);if(m)rows.push([d,m[1].trim(),m[2]])}
+    if(rows.length<2){toast('개수를 하나 이상 넣어 주세요');return}salesRows(rows)},
   salesPaste(){const t=($('#salesTxt')||{}).value||'';const rows=t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)[\s\t,]+([\d.,]+)\s*(개|건)?$/);return m?[m[1].trim(),m[2]]:null}).filter(Boolean);
     salesRows([['메뉴','수량'],...rows])},
   salesMapSave:async()=>{const P=S.salesPend;if(!P)return;const T=menuT();const alias={...T.alias};
