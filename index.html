@@ -483,31 +483,34 @@ function estBuys(it,fromDate,fromAt){const kw=(it.match||[]).filter(Boolean);let
     for(const i of x.items||[])if(kw.some(k=>String(i.n||'').includes(k))){const q=estParse(i.q,it);if(isFinite(q)){sum+=q;list.push({d,n:i.n,q})}}}
   return {sum,list}}
 /* ---------- 판매 기반 사용량 · 자동 보정 · 추천 발주 ----------
-   메뉴 1개당 재료 사용량(예상 재고 단위). 10~11월 구매·판매 데이터와 레시피로 잡은 시작값이고,
+   메뉴 1개당 재료 사용량(예상 재고 단위). 레시피 비율에 12/1~5 판매와 구매량을 맞춰 잡은 시작값이고,
    실사 때마다 품목별 보정값(factor)이 실제 사용량에 맞춰 스스로 바뀌어요. */
 const MENU0={dish:{
- '보양':{e01:.1,e09:.15,e10:.15},'아롱스지':{e01:.1,e02:.0714,e09:.15,e10:.15},'등뼈':{e09:.15,e10:.15},'왕갈비':{e09:.15,e10:.15},
- '불맛':{e03:.18,e09:.15,e10:.15},'하프':{e01:.05,e09:.075,e10:.075},
- '팟타이':{e14:1,e11:.14,e09:.1,e17:.0051,e18:.0167},'타이거':{e14:1,e11:.14,e09:.1,e05:2,e17:.0051,e18:.0167},'달걀새우':{e14:2,e11:.14,e09:.1,e05:2,e17:.0051,e18:.0167},
- '분짜':{e03:.18,e13:1,e12:.2},'면추가':{e12:.2},'푸팟퐁':{e14:2,e06:.09},
- '팍풍':{e04:.07,e15:.08,e14:1},'카파오':{e04:.15,e14:1,e19:.06},'볶음밥':{e07:.065,e05:1,e14:1},'반쎄오':{e07:.052},
- '짜조6':{e13:3},'수제짜조':{e13:3},'모듬':{e13:2},'짜조2':{e13:1},'칠리':{e08:.2},'크림':{e08:.2},'공심채':{e15:.15},
- '땡모반':{},'리뷰땡모':{},'포토땡모':{},'망고':{},'유린기':{},'꽃빵':{},'꽃빵이벤트':{},'공기밥':{},'새우롤':{},'랭쌥':{},'든든':{e10:.15,e09:.15},'ZI':{}},
+ '보양':{e01:0.114,e09:0.125,e10:0.0679},'아롱스지':{e01:0.114,e02:0.115,e09:0.125,e10:0.0679},'등뼈':{e09:0.125,e10:0.0679},'왕갈비':{e09:0.125,e10:0.0679},
+ '불맛':{e03:0.192,e09:0.125,e10:0.0679},'하프':{e01:0.0571,e09:0.0624,e10:0.034},
+ '팟타이':{e14:1.03,e11:0.047,e09:0.0832,e17:0.00466,e18:0.0152},'타이거':{e14:1.03,e11:0.047,e09:0.0832,e05:1.7,e17:0.00466,e18:0.0152},'달걀새우':{e14:2.05,e11:0.047,e09:0.0832,e05:1.7,e17:0.00466,e18:0.0152},
+ '분짜':{e03:0.192,e13:0.789,e12:0.0662},'면추가':{e12:0.0662},'푸팟퐁':{e14:2.05,e06:0.106},
+ '팍풍':{e04:0.0715,e15:0.0855,e14:1.03},'카파오':{e04:0.153,e14:1.03,e19:0.0583},'볶음밥':{e07:0.0636,e05:0.849,e14:1.03},'반쎄오':{e07:0.0509},
+ '짜조6':{e13:2.37},'수제짜조':{e13:2.37},'모듬':{e13:3.16},'짜조2':{e13:0.789},'칠리':{e08:0.256},'크림':{e08:0.256},'공심채':{e15:0.16},
+ '땡모반':{},'리뷰땡모':{},'포토땡모':{},'망고':{},'유린기':{},'꽃빵':{},'꽃빵이벤트':{},'공기밥':{},'새우롤':{},'랭쌥':{},'든든':{e10:0.0679,e09:0.125},'ZI':{}},
  sets:{'커플':{'타이거':1,'보양':1,'공심채':1,'짜조2':2,'땡모반':1},'프리미엄':{'푸팟퐁':1,'보양':.5,'짜조2':2,'타이거':1,'땡모반':1},
  '트리오':{'푸팟퐁':1,'분짜':1,'보양':1,'모듬':1,'땡모반':1},'패밀리':{'푸팟퐁':1,'분짜':1,'보양':1,'타이거':1,'모듬':1,'땡모반':1},
  '팟타이H':{'팟타이':1,'하프':1},'타이거H':{'타이거':1,'하프':1},'달걀H':{'달걀새우':1,'하프':1},'카파오H':{'카파오':1,'하프':1},
- '팍풍H':{'팍풍':1,'하프':1},'볶음밥H':{'볶음밥':1,'하프':1},'체험단':{'타이거':1,'보양':1,'땡모반':1},'아롱왕갈비':{'아롱스지':.5,'왕갈비':.5}},alias:{}};
-const menuT=()=>{const m=S.estMeta&&S.estMeta._menu;return{dish:{...MENU0.dish,...(m&&m.dish||{})},sets:{...MENU0.sets,...(m&&m.sets||{})},alias:{...(m&&m.alias||{})}}};
+ '팍풍H':{'팍풍':1,'하프':1},'볶음밥H':{'볶음밥':1,'하프':1},'체험단':{'타이거':1,'보양':1,'땡모반':1},'아롱왕갈비':{'아롱스지':.5,'왕갈비':.5}},alias:{"비엣남 보양쌀국수": "보양", "불맛! 직화고기 쌀국수": "불맛", "리얼 빠싹 반쎄오": "반쎄오", "리뷰써주시면 땡모반 드려요": "리뷰땡모", "팟타이 + 하프 쌀국수": "팟타이H", "분짜": "분짜", "타이거새우 팟타이": "타이거", "팟타이": "팟타이", "타이거 새우 팟타이 + 하프 쌀국수": "타이거H", "모닝글로리돼지덮밥(팍풍파이뎅)": "팍풍", "아롱사태 스지쌀국수": "아롱스지", "제로콜라": "_none", "영수증 이벤트! 연유꽃빵 제공": "꽃빵이벤트", "생새우볶음밥(꿍껌랑)": "볶음밥", "모닝글로리(공심채볶음)": "공심채", "커플세트": "커플", "바질돼지고기덮밥(팟카파오무쌉)": "카파오", "포토리뷰+저장 해주시면 땡모반 제공 해드려요~~": "포토땡모", "프리미엄 커플세트": "프리미엄", "생새우볶음밥 + 하프 쌀국수": "볶음밥H", "Chang 맥주": "_none", "바질돼지덮밥 + 하프 쌀국수": "카파오H", "콜라": "_none", "쌀국수 ZI뷰이벤(쌀국수 드리는거 아님)": "ZI", "든든하게 드세요~~!!!(1인1주문시!)": "든든", "모닝글로리덮밥 + 하프 쌀국수": "팍풍H", "직화고기 분짜": "분짜", "빠싹 유린기": "유린기", "크림새우와 샐러드": "크림", "고기 짜조 6P": "짜조6", "땡모반": "땡모반", "사이다": "_none", "왕갈비 쌀국수": "왕갈비", "모닝글로리덮밥(팍풍파이뎅)": "팍풍", "강추! 푸팟퐁커리(공기밥 포함)": "푸팟퐁", "연유꽃빵2P": "꽃빵", "칠리새우와 샐러드": "칠리", "모듬튀김 (짜조4,새우롤2,고구마롤2)": "모듬", "99% 망고 스무디": "망고", "배달비": "_none", "패밀리 4인세트": "패밀리", "트리오 3인세트": "트리오", "달걀 타이거새우 팟타이+하프 쌀국수": "달걀H", "돼지바질볶음밥 + 하프 쌀국수": "카파오H", "팟카오무쌉(바질돼지볶음밥)": "카파오", "달걀새우팟타이": "달걀새우", "수제짜조 6P": "수제짜조", "제로사이다": "_none", "바싹 유린기": "유린기", "생새우볶음밥(꿍찡랑)": "볶음밥", "모닝글로리": "공심채", "산미구엘": "_none", "좋은데이": "_none", "영수증리뷰! 99%애플망고 스무디 제공": "망고"}};
+/* 12/1~5 토스포스 판매 순위(누적 5일)를 하루 평균으로 나눠 넣은 시작 데이터. 그날 판매를 따로 올리면 그게 우선이에요. */
+const SALES0=(()=>{const t={"비엣남 보양쌀국수": 92, "불맛! 직화고기 쌀국수": 37, "리얼 빠싹 반쎄오": 30, "리뷰써주시면 땡모반 드려요": 29, "팟타이 + 하프 쌀국수": 26, "분짜": 24, "타이거새우 팟타이": 23, "팟타이": 22, "타이거 새우 팟타이 + 하프 쌀국수": 19, "모닝글로리돼지덮밥(팍풍파이뎅)": 18, "아롱사태 스지쌀국수": 17, "제로콜라": 16, "영수증 이벤트! 연유꽃빵 제공": 14, "생새우볶음밥(꿍껌랑)": 13, "모닝글로리(공심채볶음)": 13, "커플세트": 12, "바질돼지고기덮밥(팟카파오무쌉)": 12, "포토리뷰+저장 해주시면 땡모반 제공 해드려요~~": 11, "프리미엄 커플세트": 10, "생새우볶음밥 + 하프 쌀국수": 10, "Chang 맥주": 9, "바질돼지덮밥 + 하프 쌀국수": 8, "콜라": 8, "쌀국수 ZI뷰이벤(쌀국수 드리는거 아님)": 8, "든든하게 드세요~~!!!(1인1주문시!)": 7, "모닝글로리덮밥 + 하프 쌀국수": 6, "직화고기 분짜": 6, "빠싹 유린기": 6, "크림새우와 샐러드": 6, "고기 짜조 6P": 6, "땡모반": 6, "사이다": 6, "왕갈비 쌀국수": 5, "모닝글로리덮밥(팍풍파이뎅)": 5, "강추! 푸팟퐁커리(공기밥 포함)": 4, "연유꽃빵2P": 4, "칠리새우와 샐러드": 3, "모듬튀김 (짜조4,새우롤2,고구마롤2)": 3, "99% 망고 스무디": 3, "배달비": 3, "패밀리 4인세트": 2, "트리오 3인세트": 2, "달걀 타이거새우 팟타이+하프 쌀국수": 2, "돼지바질볶음밥 + 하프 쌀국수": 2, "팟카오무쌉(바질돼지볶음밥)": 2, "달걀새우팟타이": 2, "수제짜조 6P": 2, "제로사이다": 2, "바싹 유린기": 1, "생새우볶음밥(꿍찡랑)": 1, "모닝글로리": 1, "산미구엘": 1, "좋은데이": 1, "영수증리뷰! 99%애플망고 스무디 제공": 1};const o={};for(const dd of ['01','02','03','04','05'])o['2026-12-'+dd]={date:'2026-12-'+dd,items:Object.fromEntries(Object.entries(t).map(([k,v])=>[k,v/5])),at:1,avg:true};return o})();
+const salesDoc=d=>(S.estMeta||{})['_sales_'+d]||SALES0[d];
+const menuT=()=>{const m=S.estMeta&&S.estMeta._menu;return{dish:{...MENU0.dish,...(m&&m.dish||{})},sets:{...MENU0.sets,...(m&&m.sets||{})},alias:{...MENU0.alias,...(m&&m.alias||{})}}};
 const nmz=x=>String(x||'').replace(/[\s()\[\]·.,_-]/g,'');
 function guessDish(name,T){const n=nmz(name);if(T.alias[name]!=null)return T.alias[name];const hits=[...Object.keys(T.sets),...Object.keys(T.dish)].filter(k=>n.includes(nmz(k))).sort((a,b)=>b.length-a.length||n.indexOf(nmz(a))-n.indexOf(nmz(b)));return hits[0]||''}
 function salesUse(sd,T){T=T||menuT();const out={};const add=(dk,m)=>{for(const [e,q] of Object.entries(T.dish[dk]||{}))out[e]=(out[e]||0)+q*m};
   for(const [name,qty] of Object.entries(sd.items||{})){const k=T.alias[name]!=null?T.alias[name]:guessDish(name,T);if(!k||k==='_none')continue;
     if(T.sets[k])for(const [dk,m] of Object.entries(T.sets[k]))add(dk,m*qty);else add(k,qty)}return out}
-const salesDays=()=>Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7)).sort();
+const salesDays=()=>[...new Set([...Object.keys(SALES0),...Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7))])].sort();
 function coveredSet(){const T=menuT();const s=new Set();for(const d of Object.values(T.dish))for(const e of Object.keys(d))s.add(e);return s}
 let _ucache={key:'',map:{}};
 function useByDay(){const key=JSON.stringify(Object.keys(S.estMeta||{}).map(k=>[k,(S.estMeta[k]||{}).at]));if(_ucache.key===key)return _ucache.map;
-  const T=menuT();const map={};for(const d of salesDays())map[d]=salesUse(S.estMeta['_sales_'+d],T);_ucache={key,map};return map}
+  const T=menuT();const map={};for(const d of salesDays())map[d]=salesUse(salesDoc(d),T);_ucache={key,map};return map}
 /* 요일별 하루 사용량: 최근 8주 판매가 5일 이상 있으면 판매 기준, 아니면 입력해 둔 하루 사용량 */
 function rateOf(it){const U=useByDay();const cov=coveredSet().has(it.id);const days=salesDays().slice(-56);
   if(!cov||days.length<5)return{src:'set',avg:Number(it.perDay)||0,wd:null};
@@ -570,7 +573,7 @@ async function readShots(files){if(!files.length)return;sheet('캡처 읽는 중
       const Lf=(await lines({left:Math.round(W*.12),top:0,width:Math.round(W*.58),height:H})).out.filter(l=>/[가-힣]{2}/.test(l.t)&&!/실매출|판매\s*순위|지난주|카테고리|높은순/.test(l.t));
       for(const r of anchors){const mid=(r.y+r.sy)/2;const cand=Lf.filter(l=>l.y>r.y-r.h*1.2&&l.y<r.sy+r.h*.6).sort((a,b)=>Math.abs(a.y-mid)-Math.abs(b.y-mid));if(cand.length)all.push({n:cand[0].t.replace(/^\d{1,3}[.)]?\s+/,'').replace(/[^가-힣A-Za-z0-9()!+&\s]/g,'').replace(/세트\s*[가-힣]$/,'세트').trim(),q:r.q})}}
     await w.terminate();
-    const T2=menuT();const known=[...new Set([...Object.keys(T2.alias),...salesDays().flatMap(d=>Object.keys((S.estMeta['_sales_'+d]||{}).items||{}))])];
+    const T2=menuT();const known=[...new Set([...Object.keys(T2.alias),...salesDays().flatMap(d=>Object.keys((salesDoc(d)||{}).items||{}))])];
     const m={};for(const x of all){const n=snapName(x.n,known);if(!n)continue;m[n]=x.q==null?(m[n]??''):Math.max(Number(m[n])||0,x.q)}
     if(!Object.keys(m).length){sheet('읽은 메뉴가 없어요','<p>판매 순위를 <b>개수</b>로 바꾼 화면인지 확인하고 다시 캡처해 주세요. 금액 화면은 못 읽어요.</p>');return}
     S.ocrPend={date:date&&date<=S.today?date:dkey(new Date(Date.now()-864e5)),m};drawOcr()}catch(e){sheet('읽지 못했어요',`<p>${esc(e.message||String(e))}</p><p class="mute">"판매 개수 넣기"로 직접 넣을 수도 있어요.</p>`)}}
@@ -730,7 +733,7 @@ const A={
     <label class="btn" style="display:flex;align-items:center;justify-content:center;cursor:pointer;margin:12px 0">엑셀·CSV 파일 고르기<input type="file" id="salesFile" accept=".xlsx,.xls,.csv,.txt" hidden></label>
     <details><summary class="mute">파일이 안 되면 직접 붙여넣기</summary><textarea class="f" id="salesTxt" placeholder="한 줄에 메뉴 이름과 수량&#10;예: 보양 쌀국수 32" style="min-height:140px"></textarea><div class="act"><button class="btn" data-a="salesPaste">붙여넣은 내용 읽기</button></div></details>
     ${days.length?`<p class="mute" style="margin-top:12px">올린 날: ${days.slice(-10).map(d=>Number(d.slice(5,7))+'/'+Number(d.slice(8))).join(', ')}${days.length>10?' 외 '+(days.length-10)+'일':''}</p>`:''}`)},
-  salesManual(){const T=menuT();const seen={};for(const d of salesDays())for(const [n,q] of Object.entries((S.estMeta['_sales_'+d]||{}).items||{}))seen[n]=(seen[n]||0)+q;
+  salesManual(){const T=menuT();const seen={};for(const d of salesDays())for(const [n,q] of Object.entries((salesDoc(d)||{}).items||{}))seen[n]=(seen[n]||0)+q;
     const mapped=new Set(Object.values(T.alias));const names=[...Object.keys(seen).sort((a,b)=>seen[b]-seen[a]),...Object.keys(T.alias).filter(n=>!(n in seen)),...[...Object.keys(T.dish),...Object.keys(T.sets)].filter(k=>!mapped.has(k)&&!(k in seen)&&!(k in T.alias))];
     const y=new Date(Date.now()-864e5);
     sheet('판매 개수 직접 넣기',`<p class="mute">토스포스 앱 → 매출 → 판매 순위에서 <b>개수</b>를 누르고, 보이는 숫자를 그대로 넣어 주세요. 안 팔린 메뉴는 비워 두면 돼요.</p>
