@@ -185,6 +185,7 @@ label{color:var(--sub);font-size:13.5px}
 .cal small{font-size:11px;font-weight:700;color:light-dark(#3b5bdb,#9db1ff);margin-top:3px;white-space:nowrap}.cal small.bad{color:var(--red)}
 .bh{font-size:15px;margin:14px 0 2px}.bh:first-of-type{margin-top:4px}
 .sw{display:flex;align-items:center;gap:12px;min-height:56px;margin:8px 0}
+.qwrap{display:flex;flex-direction:column;align-items:center;gap:1px}.unit{font-size:11px;color:var(--sub);font-weight:700;white-space:nowrap;line-height:1.1}
 </style>
 </head>
 <body>
@@ -257,7 +258,7 @@ function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger'),s=>{S.
 function unsubAdmin(){for(const k of [...ADMIN_COLS,'wages','ledger','reports','estLed'])if(subs[k]){subs[k]();delete subs[k]}S.recipes=[];S.est=[];S.estLed=[];S.wages={};S.ledger=[];S.reports=[]}
 function subDay(){if(!db)return syncLocal();
   listen('checks',db.collection('checks').where('date','==',S.today),s=>{S.checks=docs(s);render()});
-  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;render();return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;render()});
+  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;S.stockReady=true;render();return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;S.stockReady=true;render()});
   listen('memos',db.collection('memos').orderBy('at','desc').limit(30),s=>{S.memos=docs(s);render()})}
 async function boot(){
   let api=null;const fc=window.FIREBASE_CONFIG;
@@ -268,7 +269,7 @@ async function boot(){
   if(api){db=api;S.mode='shared';
     for(const c of COLS)if(!FB||!ADMIN_COLS.includes(c))listen(c,db.collection(c),s=>{S[c]=docs(s);render()});
     if(!FB)subAdmin();else checkAdmin(firebase.auth().currentUser);
-    listen('cfg',db.collection('store').doc('config'),s=>{S.cfg=s.exists?s.data():{};render()});
+    listen('cfg',db.collection('store').doc('config'),s=>{S.cfg=s.exists?s.data():{};S.cfgReady=true;render()});
     subMonth();subDay();
   }else{S.mode='local';loadLocal()}
   try{const sp=window.claude&&window.claude.use?await window.claude.use('sample'):null;if(sp){const lim=await sp.limits().catch(()=>null);if(lim&&lim.images){AI=sp;AIlim=lim.images}}}catch(e){}
@@ -280,7 +281,20 @@ async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u
     if(!ok)toast('관리자로 등록된 계정이 아니에요: '+email)}
   const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}subAdmin()}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
 let migrated=false;
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{
+/* 세기 쉬운 단위로 한 번 바꿔요. 박스 소수점(0.35박스 등) 대신 봉으로, '개'로만 돼 있던 건 실제 단위로. 남은 수량·최소도 같이 환산해요. */
+const UNIT_FIX={i054:['박스','봉(1.5kg)',8],i055:['박스','봉(1.5kg)',8],i056:['박스','봉(300g)',40],i057:['박스','봉(20개)',6],
+ i042:['박스','박스(3.5kg)',1],i001:['개','봉(1kg)',1],i006:['개','봉',1],i007:['개','봉',1],i008:['개','봉',1],i009:['개','봉',1],i012:['개','봉(2kg)',1],i015:['개','병',1],i016:['개','통',1],
+ i018:['개','봉',1],i019:['개','봉',1],i020:['개','봉(1kg)',1],i023:['개','팩(20개)',1],i024:['개','병',1],i025:['개','봉(2kg)',1],i027:['개','병',1],i028:['개','캔(400ml)',1],
+ i030:['개','봉',1],i031:['개','통',1],i032:['개','봉',1],i033:['개','봉',1],i036:['개','병',1],i037:['개','통',1],i038:['개','봉',1],i040:['개','병',1],i041:['개','병',1],
+ i043:['개','단',1],i047:['개','단',1],i044:['개','망(20kg)',1],i065:['개','통',1],i066:['개','포대',1],i073:['개','봉',1],i092:['개','봉',1],i084:['박스','박스(약 20kg)',1],i102:['박스','박스(6.8kg)',1],i086:['박스','박스',1],i064:['판','판(30알)',1]};
+async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){setTimeout(()=>migrateUnits().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV>=1||S.unitBusy)return;S.unitBusy=true;const conv={};
+  for(const [id,[from,to,mult]] of Object.entries(UNIT_FIX)){const o=S.orders.find(x=>x.id===id);if(!o||String(o.unit||'개')!==from)continue;
+    const body={...stripId(o),unit:to};if(mult!==1&&o.min!=null)body.min=Math.round(o.min*mult);if(mult!==1&&o.th!=null)body.th=Math.round(o.th*mult);
+    if(!await put('orders',id,body))return;if(mult!==1)conv[id]=mult}
+  if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
+    if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
+  await putCfg({unitsV:1})}
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -368,8 +382,8 @@ function render(){
   if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&a.id&&$('#app').contains(a)){
     /* 입력 중인 칸은 그대로 두고 나머지만 바꿔요 (한글 조합이 끊기지 않게) */
     const tmp=document.createElement('div');tmp.innerHTML=html;
-    const sync=(cur,nxt)=>{if(cur.contains(a)&&cur!==a&&cur.children.length===nxt.children.length&&cur.tagName===nxt.tagName){[...cur.children].forEach((c,i)=>sync(c,nxt.children[i]))}else if(cur!==a&&!cur.contains(a)){cur.replaceWith(nxt)}};
-    const app=$('#app');if(app.children.length===tmp.children.length){[...app.children].forEach((c,i)=>sync(c,tmp.children[i]))}else S.dirty=true;
+    const sync=(cur,nxt)=>{if(cur.contains(a)&&cur!==a&&cur.children.length===nxt.children.length&&cur.tagName===nxt.tagName){const nk=[...nxt.children];[...cur.children].forEach((c,i)=>sync(c,nk[i]))}else if(cur!==a&&!cur.contains(a)){cur.replaceWith(nxt)}};
+    const app=$('#app');if(app.children.length===tmp.children.length){const tk=[...tmp.children];[...app.children].forEach((c,i)=>sync(c,tk[i]))}else S.dirty=true;
     return}
   S.dirty=false;
   const se=document.scrollingElement||document.documentElement,y=se.scrollTop;
@@ -532,13 +546,46 @@ function salesRows(rows){const hi=rows.findIndex(r=>r.some(c=>/상품명|메뉴�
   sheet('메뉴 확인',`<p class="mute">${ds.map(d=>Number(d.slice(5,7))+'/'+Number(d.slice(8))).join(', ')} · 메뉴 ${names.length}개. 각 메뉴가 어떤 재료 계산에 쓰일지 확인해 주세요. <b>한 번 정하면 다음부터 자동</b>이에요.${ds.some(d=>(S.estMeta||{})['_sales_'+d])?' 이미 올린 날은 새 내용으로 바뀌어요.':''}</p>
   ${names.map(n=>{const g=guessDish(n,T);const known=T.alias[n]!=null;return `<div class="row"><span class="grow"><b>${esc(n)}</b> <span class="mute">${tot(n)}개</span>${!g&&!known?' <span class="tag">확인</span>':''}</span><select class="f" style="width:auto;max-width:48%" data-sm="${esc(n)}">${opts.map(([v,l])=>`<option value="${esc(v)}" ${(g===v||(g==='_none'&&v===''))?'selected':''}>${esc(l)}</option>`).join('')}</select></div>`}).join('')}
   <div class="act"><button class="btn pri" style="flex:1" data-a="salesMapSave">판매 반영하기</button></div>`)}
+/* 판매 순위 캡처 읽기: 앱 안에서 글자를 읽어요 (Tesseract, 한국어). 사진은 서버로 보내지 않아요. */
+function loadScript(src,g){return window[g]?Promise.resolve(window[g]):new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=()=>ok(window[g]);s.onerror=()=>no(new Error('읽기 도구를 못 불러왔어요'));document.head.appendChild(s)})}
+function lev(a,b){const m=a.length,n=b.length;if(!m||!n)return Math.max(m,n);let p=[...Array(n+1).keys()];for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c}return p[n]}
+function snapName(raw,known){const r=nmz(raw);let best=null,bs=0;for(const k of known){const kk=nmz(k);const s=1-lev(r,kk)/Math.max(r.length,kk.length);if(s>bs){bs=s;best=k}}return bs>=0.72?best:raw.trim()}
+function parseRank(text){const out=[];const L=text.split('\n').map(l=>l.replace(/[|｜]/g,' ').trim()).filter(Boolean);let pend=null;
+  for(const l of L){if(/%|^[+\-−]/.test(l))continue;
+    let m=l.match(/^(?:\d{1,3}[.)]?\s+)?(.*?[가-힣A-Za-z].*?)\s*([\d,]{1,5})\s*개\s*$/);
+    if(m){out.push({n:m[1].replace(/[^가-힣A-Za-z0-9()!+&\s]/g,'').trim(),q:Number(m[2].replace(/,/g,''))});pend=null;continue}
+    m=l.match(/^([\d,]{1,5})\s*개$/);if(m&&pend){out.push({n:pend,q:Number(m[1].replace(/,/g,''))});pend=null;continue}
+    m=l.match(/^(?:\d{1,3}[.)]?\s+)?([가-힣][가-힣A-Za-z0-9()!+&\s]{1,40})$/);pend=m&&!/실매출|판매|순위|지난주|카테고리|옵션|상품|높은순|금액|개수|일별|시간대별/.test(l)?m[1].trim():null}
+  return out.filter(x=>x.n&&x.q>0)}
+async function readShots(files){if(!files.length)return;sheet('캡처 읽는 중','<div class="empty" id="ocrP">읽기 도구를 준비하고 있어요… (처음 한 번은 10~20초 걸려요)</div>');
+  try{const T=await loadScript('ocr/tesseract.min.js','Tesseract');const w=await T.createWorker('kor',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr/',gzip:true,workerBlobURL:false});
+    const all=[];let date=null;let i=0;for(const f of files){i++;const el=$('#ocrP');if(el)el.textContent=`${i}/${files.length}장 읽는 중…`;
+      const bm=await createImageBitmap(f);const W=bm.width,H=bm.height;
+      const lines=async rect=>{const {data}=await w.recognize(f,{rectangle:rect},{blocks:true,text:true});const out=[];for(const bl of data.blocks||[])for(const pa of bl.paragraphs||[])for(const ln of pa.lines||[])out.push({t:(ln.text||'').trim(),y:(ln.bbox.y0+ln.bbox.y1)/2,h:ln.bbox.y1-ln.bbox.y0});return{out,text:data.text||''}};
+      const full=await lines({left:0,top:0,width:W,height:Math.round(H*.35)});const dm=full.text.match(/(\d{1,2})\s*월\s*(\d{1,2})\s*일/);if(dm&&!date){const y=new Date().getFullYear();date=y+'-'+p2(dm[1])+'-'+p2(dm[2])}
+      const RL=(await lines({left:Math.round(W*.6),top:0,width:Math.round(W*.4),height:H})).out;
+      const big=RL.filter(l=>!/[+\-−]/.test(l.t)&&/\d\s*개/.test(l.t)).map(l=>({q:Number(l.t.match(/(\d[\d,]*)\s*개/)[1].replace(/,/g,'')),y:l.y,h:l.h}));
+      const sub=RL.filter(l=>/[+\-−]\s*[\d,]+\s*개/.test(l.t)).map(l=>({y:l.y,h:l.h}));
+      const anchors=sub.length?sub.map(sl=>{const bg=big.filter(x=>x.y<sl.y&&x.y>sl.y-sl.h*3).sort((a,b)=>b.y-a.y)[0];return{q:bg?bg.q:null,y:bg?bg.y:sl.y-sl.h*1.6,h:sl.h,sy:sl.y}}):big.map(x=>({...x,sy:x.y+x.h*1.5}));
+      const Lf=(await lines({left:Math.round(W*.12),top:0,width:Math.round(W*.58),height:H})).out.filter(l=>/[가-힣]{2}/.test(l.t)&&!/실매출|판매\s*순위|지난주|카테고리|높은순/.test(l.t));
+      for(const r of anchors){const mid=(r.y+r.sy)/2;const cand=Lf.filter(l=>l.y>r.y-r.h*1.2&&l.y<r.sy+r.h*.6).sort((a,b)=>Math.abs(a.y-mid)-Math.abs(b.y-mid));if(cand.length)all.push({n:cand[0].t.replace(/^\d{1,3}[.)]?\s+/,'').replace(/[^가-힣A-Za-z0-9()!+&\s]/g,'').replace(/세트\s*[가-힣]$/,'세트').trim(),q:r.q})}}
+    await w.terminate();
+    const T2=menuT();const known=[...new Set([...Object.keys(T2.alias),...salesDays().flatMap(d=>Object.keys((S.estMeta['_sales_'+d]||{}).items||{}))])];
+    const m={};for(const x of all){const n=snapName(x.n,known);if(!n)continue;m[n]=x.q==null?(m[n]??''):Math.max(Number(m[n])||0,x.q)}
+    if(!Object.keys(m).length){sheet('읽은 메뉴가 없어요','<p>판매 순위를 <b>개수</b>로 바꾼 화면인지 확인하고 다시 캡처해 주세요. 금액 화면은 못 읽어요.</p>');return}
+    S.ocrPend={date:date&&date<=S.today?date:dkey(new Date(Date.now()-864e5)),m};drawOcr()}catch(e){sheet('읽지 못했어요',`<p>${esc(e.message||String(e))}</p><p class="mute">"판매 개수 넣기"로 직접 넣을 수도 있어요.</p>`)}}
+function drawOcr(){const P=S.ocrPend;if(!P)return;const ks=Object.keys(P.m).sort((a,b)=>(Number(P.m[b])||0)-(Number(P.m[a])||0));
+  sheet('읽은 내용 확인',`<p class="mute">${ks.length}개 메뉴를 읽었어요. 숫자가 화면과 다르면 고치고, 잘못 읽힌 줄은 0으로 두세요.</p><label for="ocd">판매 날짜</label><input class="f" id="ocd" type="date" value="${P.date}" max="${S.today}">
+  ${ks.map(k=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(k)}</span><input class="qty" type="number" inputmode="numeric" data-oq="${esc(k)}" value="${P.m[k]}" ${P.m[k]===''?'style="border-color:var(--red)" placeholder="?"':''}></div>`).join('')}
+  <label for="ocx">빠진 메뉴 (한 줄에 이름과 개수)</label><textarea class="f" id="ocx" placeholder="예: 비엣남 보양쌀국수 32"></textarea>
+  <div class="act"><button class="btn pri" style="flex:1" data-a="ocrGo">다음</button></div>`)}
 function estCard(){if(!S.mgr||!isAdm())return '';const its=[...S.est].sort((a,b)=>(a.order??99)-(b.order??99));
   const rows=its.map(it=>{const c=estCalc(it);const need=needDays(it);const low=c&&c.daysLeft!=null&&c.daysLeft<need;const ro=low?recOrder(it,c):null;
     return `<div class="row" data-a="estInfo" data-id="${esc(it.id)}" style="cursor:pointer"><span class="grow"><b>${esc(it.name)}</b><br><span class="mute">${c?`${c.daysLeft!=null?'약 '+Math.max(0,c.daysLeft).toFixed(1)+'일치 · ':''}실사 ${Number(it.base.date.slice(5,7))}/${Number(it.base.date.slice(8))}${c.buy.sum?' · 이후 구매 +'+fmtQ(c.buy.sum,it.unit):''}${ro?`<br><b style="color:var(--red)">추천 발주 ${ro.n}${ro.u}</b>`:''}`:'처음 한 번 실제 남은 양을 세어 주세요'}</span></span>
     ${c?`<span class="hrs ${low?'y':''}" style="min-width:70px">${c.left<=0?'0':fmtQ(c.left,'')}<span class="mute" style="font-weight:400"> ${esc(it.unit)}</span></span>`:''}<button class="btn sm" data-a="estCount" data-id="${esc(it.id)}">실사</button></div>`}).join('');
   return `<div class="card"><h2 data-a="estToggle" style="cursor:pointer">예상 남은 양 <span class="cnt">${S.estOpen?'접기 ▲':'펼치기 ▼'}</span></h2>${S.estOpen?`${rows||'<p class="mute">추적할 재료가 없어요.</p>'}
   <p class="mute" style="margin-top:8px">실사한 양 + 그 뒤 가계부 구매 − 사용량. 판매를 올린 날은 실제 판매 × 메뉴별 재료량으로, 없는 날은 요일별 평균으로 빼요. 주 1회 실사를 넣으면 품목마다 보정값과 안전 여유가 스스로 바뀌어요.${salesDays().length?' 판매 반영 '+salesDays().length+'일 (마지막 '+salesDays().slice(-1)[0].slice(5).replace('-','/')+')':''}</p>
-  <div class="act"><button class="btn pri sm" data-a="salesManual">판매 개수 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
+  <div class="act"><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer">판매 캡처 올리기<input type="file" id="shotFile" accept="image/*" multiple hidden></label><button class="btn sm" data-a="salesManual">직접 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
 const EST_MAP={i042:'e09',i054:'e10',i055:'e11',i056:'e12',i057:'e13',i062:'e15',i064:'e14',i070:'e17',i071:'e18',i084:'e01',i085:'e05',i087:'e03',i088:'e04',i089:'e07',i090:'e06',i102:'e02',i020:'e08',i028:'e16',i114:'e19'};
 function estDays(o){if(!S.est||!S.est.length)return '';const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it||!it.base)return '';const c=estCalc(it);if(!c||c.daysLeft==null)return '';const d=Math.max(0,c.daysLeft);const need=needDays(it);return ` <span class="mute" style="font-size:11px;font-weight:400;${d<need?'color:#b45309':''}">약 ${d<10?d.toFixed(1):Math.round(d)}일치</span>`}
 function silsaDue(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return [];return [...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).filter(it=>!it.base||Date.now()-(it.base.at||0)>=7*864e5)}
@@ -549,9 +596,10 @@ function orderBase(){
   const shown=gs.filter(g=>S.grp==='전체'||g.id===S.grp);const sd=S.stockDoc;
   const body=shown.map(g=>{const its=itemsOf(g.id).filter(o=>!q||o.name.includes(q));if(!its.length)return '';
     return `<p class="cat">${esc(g.name)}${g.note?` <span class="mute" style="font-weight:400">· ${esc(g.note)}</span>`:''}${S.mgr?` <button class="ghost" data-a="editGroup" data-id="${esc(g.id)}">수정</button>`:''}</p><div class="card" style="margin-top:6px;padding:4px 14px">${its.map(o=>{const v=stockVal(o.id);const n=need(o),r=report(o);
-    return `<div class="row"><span class="grow"><b>${esc(o.name)}</b>${estDays(o)}</span>
+    const un=String(o.unit||'개');const us=un.replace(/\(.*\)/,'');const ud=(un.match(/\((.*)\)/)||[])[1];
+    return `<div class="row"><span class="grow"><b>${esc(o.name)}</b>${estDays(o)}${ud?`<br><span class="mute" style="font-size:12px">1${esc(us)} = ${esc(ud)}</span>`:''}</span>
     <input class="qty qmin" type="number" inputmode="decimal" id="mn-${esc(o.id)}" data-min="${esc(o.id)}" placeholder="최소" value="${esc(o.min??'')}" aria-label="${esc(o.name)} 최소 재고" ${S.mgr?'':'disabled title="관리자만 바꿀 수 있어요"'}>
-    <input class="qty" type="number" inputmode="decimal" id="st-${esc(o.id)}" data-st="${esc(o.id)}" placeholder="남은" value="${esc(v)}" aria-label="${esc(o.name)} 남은 수량">
+    <span class="qwrap"><input class="qty" type="number" inputmode="decimal" id="st-${esc(o.id)}" data-st="${esc(o.id)}" placeholder="남은" value="${esc(v)}" aria-label="${esc(o.name)} 남은 수량 (${esc(us)})"><span class="unit">${esc(us)}</span></span>
     <button class="tog ${shortVal(o.id)?'on':''}" data-a="short" data-id="${esc(o.id)}" aria-label="${esc(o.name)} 부족 표시">부족</button>
     <span class="need ${n||r?'y':'z'}" data-a="editMin" data-id="${esc(o.id)}" style="cursor:pointer" title="발주 기준 바꾸기">${n?'발주':r?'보고':v!==''?'OK':'–'}</span>${S.mgr?`<button class="ghost" data-a="editOrder" data-id="${esc(o.id)}">수정</button>`:''}</div>`}).join('')}</div>`}).join('');
   return `<input class="search" id="q" placeholder="품목 찾기" value="${esc(S.q)}">
@@ -694,6 +742,10 @@ const A={
     document.querySelectorAll('[data-mq]').forEach(i=>{const q=Number(i.value);if(q>0)rows.push([d,i.dataset.mq,q])});
     for(const l of (($('#smx')||{}).value||'').split('\n')){const m=l.trim().match(/^(.*?)[\s,]+([\d.]+)\s*개?$/);if(m)rows.push([d,m[1].trim(),m[2]])}
     if(rows.length<2){toast('개수를 하나 이상 넣어 주세요');return}salesRows(rows)},
+  ocrGo(){const d=v('ocd');if(!d){toast('날짜를 넣어 주세요');return}const rows=[['일자','메뉴','수량']];
+    document.querySelectorAll('[data-oq]').forEach(i=>{const q=Number(i.value);if(q>0)rows.push([d,i.dataset.oq,q])});
+    for(const l of (($('#ocx')||{}).value||'').split('\n')){const m=l.trim().match(/^(.*?)[\s,]+([\d.]+)\s*개?$/);if(m)rows.push([d,m[1].trim(),m[2]])}
+    S.ocrPend=null;if(rows.length<2){toast('개수를 하나 이상 넣어 주세요');return}salesRows(rows)},
   salesPaste(){const t=($('#salesTxt')||{}).value||'';const rows=t.split('\n').map(l=>l.trim()).filter(Boolean).map(l=>{const m=l.match(/^(.*?)[\s\t,]+([\d.,]+)\s*(개|건)?$/);return m?[m[1].trim(),m[2]]:null}).filter(Boolean);
     salesRows([['메뉴','수량'],...rows])},
   salesMapSave:async()=>{const P=S.salesPend;if(!P)return;const T=menuT();const alias={...T.alias};
@@ -952,7 +1004,7 @@ async function importData(f){let data,raw='';try{raw=String(await f.text());data
     const el=$('#impP');if(el)el.textContent=n+'개 넣는 중…'+(errs.length?' (실패 '+errs.length+')':'')}}
   if(!db){lsSave();syncLocal()}
   sheet(errs.length?'일부 실패':'가져오기 완료',`<p>${n}개 항목을 가져왔어요.${skip.length?'<br>이미 있어서 건너뜀: '+esc(skip.join(', ')):''}${errs.length?' 실패 '+errs.length+'개:':''}</p>${errs.length?`<div class="info" style="max-height:240px;overflow:auto">${esc(errs.slice(0,30).join('\n'))}</div>`:''}`)}
-document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='salesFile'){const f=e.target.files[0];e.target.value='';if(f)readSalesFile(f);return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';readPhotos(f)}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='shotFile'){const f=[...e.target.files];e.target.value='';if(f.length)readShots(f);return}if(e.target.id==='salesFile'){const f=e.target.files[0];e.target.value='';if(f)readSalesFile(f);return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';readPhotos(f)}});
 let composing=false;
 document.addEventListener('compositionstart',()=>{composing=true});
 document.addEventListener('compositionend',e=>{composing=false;if(e.target.id==='q'){S.q=e.target.value;render()}});
