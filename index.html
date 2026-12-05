@@ -553,7 +553,7 @@ function drawPay(){const P=S.payData;if(!P)return;const V=S.payView;const ml=m=>
   <div class="tabs"><button class="${V==='month'?'on':''}" data-a="payTab" data-v="month">월별</button><button class="${V==='staff'?'on':''}" data-a="payTab" data-v="staff">직원별</button></div>${body}
   <p class="mute">완료된 근무(출근→퇴근)만 계산해요. 공제후 금액은 직원별 공제율(기본 3.3%) 기준 예상이에요.</p>`)}
 function askTime(s,t){const w=t==='in'?'출근':'퇴근';
-  sheet(`${esc(s.name)}님 ${w}`,`<p style="font-size:20px;margin:4px 0 16px">${t==='out'?'퇴근은 15분 단위로 올려서 ':'지금 '}<b>${hm(t==='out'?ceil15(Date.now()):Date.now())}</b>으로 ${w}할까요?</p><div class="btns"><button class="big ${t}" data-a="yesNow" data-id="${esc(s.id)}" data-t="${t}">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="noNow" data-id="${esc(s.id)}" data-t="${t}">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>`)}
+  sheet(`${esc(s.name)}님 ${w}`,`<p style="font-size:20px;margin:4px 0 16px">${t==='out'&&ceil15(Date.now())!==Math.floor(Date.now()/60000)*60000?`지금 ${hm(Date.now())}이에요.<br><b>${hm(ceil15(Date.now()))}</b>으로 퇴근할까요?`:`지금 <b>${hm(Date.now())}</b>으로 ${w}할까요?`}</p><div class="btns"><button class="big ${t}" data-a="yesNow" data-id="${esc(s.id)}" data-t="${t}">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="noNow" data-id="${esc(s.id)}" data-t="${t}">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>`)}
 function withPin(s,title,go){if(FB&&db){const chk=v=>db.collection('mine').doc(s.id+'_'+v).get().then(d=>{if(d.exists){if(!S.admin){S.wages[s.id]=d.data();ls.set('vn-mykey',s.id+'_'+v)}close();go();return true}return false}).catch(()=>false);
     if(!s.hasPin&&!s.pin){chk('').then(()=>{close();go()});return}
     askPin(`${esc(s.name)} ${title}`,v=>{chk(v).then(ok=>{if(!ok&&pinCb){pinBuf='';drawPin('비밀번호가 달라요')}});return true});return}
@@ -639,10 +639,11 @@ const A={
   yesNow(b){const s=S.staff.find(x=>x.id===b.dataset.id);close();if(s)doPunch(s,b.dataset.t)},
   noNow(b){const s=S.staff.find(x=>x.id===b.dataset.id);if(!s)return;const t=b.dataset.t;const d=new Date();
     sheet(`${esc(s.name)}님 ${t==='in'?'출근':'퇴근'} 시간 직접 넣기`,`<div class="two"><div><label for="cd">날짜</label><input class="f" id="cd" type="date" value="${dkey(d)}" max="${dkey(d)}"></div><div><label for="ct">${t==='in'?'출근':'퇴근'} 시간</label><input class="f" id="ct" type="time" value="${p2(d.getHours())}:${p2(d.getMinutes())}"></div></div>
-    <p class="mute">직접 넣은 시간은 기록에 ‘직접 입력’으로 표시돼요.</p><div class="act"><button class="big ${t}" style="flex:1" data-a="saveCustom" data-id="${esc(s.id)}" data-t="${t}">이 시간으로 ${t==='in'?'출근':'퇴근'}</button></div>`)},
+    <div class="act" style="justify-content:center">${[-15,-5,-1,1,5,15].map(n=>`<button class="btn sm" data-a="nudgeT" data-n="${n}">${n>0?'+':'−'}${Math.abs(n)}분</button>`).join('')}</div><p class="mute">시간을 눌러 바꾸거나 위 버튼으로 분을 움직여요. 직접 넣은 시간은 기록에 ‘직접 입력’으로 표시돼요.</p><div class="act"><button class="big ${t}" style="flex:1" data-a="saveCustom" data-id="${esc(s.id)}" data-t="${t}">이 시간으로 ${t==='in'?'출근':'퇴근'}</button></div>`)},
+  nudgeT(b){const el=$('#ct');if(!el||!el.value)return;const [h,m]=el.value.split(':').map(Number);let x=(h*60+m+Number(b.dataset.n)+1440)%1440;el.value=p2(Math.floor(x/60))+':'+p2(x%60)},
   async saveCustom(b){const s=S.staff.find(x=>x.id===b.dataset.id);const d=v('cd'),tm=v('ct');if(!s||!d||!tm){toast('날짜와 시간을 넣어 주세요');return}
     const [Y,M,D]=d.split('-').map(Number),[h,m]=tm.split(':').map(Number);const at=new Date(Y,M-1,D,h,m).getTime();
-    if(at>Date.now()+60000){toast('앞으로의 시간은 넣을 수 없어요');return}
+    if(at>(b.dataset.t==='out'?ceil15(Date.now()):Date.now())+60000){toast('앞으로의 시간은 넣을 수 없어요');return}
     close();if(mkey(new Date(at))!==S.month){S.month=mkey(new Date(at));subMonth()}
     if(await punch(s,b.dataset.t,at,'edit'))toast(`${s.name} ${b.dataset.t==='in'?'출근':'퇴근'} ${hm(at)}로 기록됐어요`)},
   clock(b){clockSheet(b.dataset.t)},
