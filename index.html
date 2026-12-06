@@ -332,6 +332,10 @@ async function migrateUnits4(){if(!S.orders.length||!S.cfgReady){if((S.u4try=(S.
 async function migrateUnits5(){if(!S.orders.length||!S.cfgReady){if((S.u5try=(S.u5try||0)+1)<20)setTimeout(()=>migrateUnits5().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV5>=1)return;
   for(const [id,t] of [['i016','통(2kg)'],['i011','통(1.8L)'],['i021','봉(1kg)'],['i037','통(1kg)'],['i038','봉(1kg)'],['i031','파우치(2kg)'],['i036','병(500ml)']]){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:t})}
   await putCfg({unitsV5:1})}
+/* 12/6 원하: 피쉬소스 870ml, 오뚜기 카레 2kg, 마늘 1봉 1kg (숫자는 그대로) */
+async function migrateUnits6(){if(!S.orders.length||!S.cfgReady){if((S.u6try=(S.u6try||0)+1)<20)setTimeout(()=>migrateUnits6().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV6>=1)return;
+  for(const [id,t] of [['i027','병(870ml)'],['i029','개(2kg)'],['i045','봉(1kg)']]){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:t})}
+  await putCfg({unitsV6:1})}
 async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){setTimeout(()=>migrateUnits().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV>=1||S.unitBusy)return;S.unitBusy=true;const conv={};
   for(const [id,[from,to,mult]] of Object.entries(UNIT_FIX)){const o=S.orders.find(x=>x.id===id);if(!o||String(o.unit||'개')!==from)continue;
     const body={...stripId(o),unit:to};if(mult!==1&&o.min!=null)body.min=Math.round(o.min*mult);if(mult!==1&&o.th!=null)body.th=Math.round(o.th*mult);
@@ -339,7 +343,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
