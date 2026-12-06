@@ -832,10 +832,12 @@ function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).fi
   let cost=0,g=0,miss=0;for(const i of r.ing||[]){const c=ingCost(i,seen);const a=ingAmt(i);if(a&&/^(g|ml|cc)$/.test(String(a.u).toLowerCase()))g+=a.q;else if(a&&/^(kg|l)$/.test(String(a.u).toLowerCase()))g+=a.q*1000;if(c==null){if(a)miss++}else cost+=c}
   const L=String(r.name).match(/([\d.]+)\s*L/);const ov=Object.entries(BATCH_OUT).find(([k])=>nrm(r.name).includes(k));const tot=ov?ov[1]:L?Number(L[1])*1000:g;return tot?{per:cost/tot,miss}:null}
 function priceOf(n){const P=((S.estMeta||{})._prices||{}).items;if(!P)return null;if(P[n])return P[n];const k=nrm(n);for(const [m,v] of Object.entries(P))if(nrm(m)===k)return v;return null}
+/* 레시피 면 양은 불린 후 무게 → 건면 무게로 (12/6 원하: 쌀국수 132→266, 팟타이 155→300, 분짜 300→500). 엑셀 단가는 이미 불린 무게 기준이라 가계부 단가로 계산할 때만 써요 */
+const SOAK={i054:132/266,i055:155/300,i056:300/500};
 function ingCost(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=String(a.u).toLowerCase();const g=/^(g|ml|cc)$/.test(u)?a.q:/^(kg|l)$/.test(u)?a.q*1000:null;
   const xp=/자체제조/.test(i.n)?null:priceOf(i.n);if(xp&&Number(xp.per)>0){const pu=String(xp.u||'').toLowerCase();if(g!=null&&/^(g|ml)$/.test(pu))return xp.per*g;if(g==null&&!/^(g|ml)$/.test(pu))return xp.per*a.q}
   if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);return b&&g!=null?b.per*g:null}
-  const o=ingOrd(i.n);if(!o)return null;const uc=unitCosts()[o.id];if(!uc)return null;if(g!=null){const sz=sizeOf(o);return sz?uc.per*g/sz:null}const cm=String(o.unit||'').match(/\(([\d.]+)\s*(미|개|알|마리|ea)\)/i)||String(o.name||'').match(/([\d.]+)\s*(개|미|알)\)/);return uc.per*a.q/(cm?Number(cm[1]):1)}
+  const o=ingOrd(i.n);if(!o)return null;const uc=unitCosts()[o.id];if(!uc)return null;if(g!=null){const sz=sizeOf(o);return sz?uc.per*g*(SOAK[o.id]||1)/sz:null}const cm=String(o.unit||'').match(/\(([\d.]+)\s*(미|개|알|마리|ea)\)/i)||String(o.name||'').match(/([\d.]+)\s*(개|미|알)\)/);return uc.per*a.q/(cm?Number(cm[1]):1)}
 function menuCosts(){const all=menuCosts0();return [...all.filter(m=>!m.miss.length).sort((a,b)=>b.rate-a.rate),...all.filter(m=>m.miss.length).sort((a,b)=>a.miss.length-b.miss.length)]}
 function menuCosts0(){return (S.recipes||[]).filter(r=>!/대량|배치/.test(r.name)&&Number(String(r.price||'').replace(/[^\d]/g,''))>0&&(r.ing||[]).length).map(r=>{const price=Number(String(r.price).replace(/[^\d]/g,''));let cost=0,miss=[];
   for(const i of r.ing){const c=ingCost(i);if(c==null)miss.push(String(i.n).replace(/\(.*?\)/g,''));else cost+=c}return {id:r.id,name:r.name,price,cost:Math.round(cost),rate:cost/price,miss}})}
