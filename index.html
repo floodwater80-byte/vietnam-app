@@ -309,6 +309,15 @@ const UNIT_FIX={i054:['박스','봉(1.5kg)',8],i055:['박스','봉(1.5kg)',8],i0
  i018:['개','봉',1],i019:['개','봉',1],i020:['개','봉(1kg)',1],i023:['개','팩(20개)',1],i024:['개','병',1],i025:['개','봉(2kg)',1],i027:['개','병',1],i028:['개','캔(400ml)',1],
  i030:['개','봉',1],i031:['개','통',1],i032:['개','봉',1],i033:['개','봉',1],i036:['개','병',1],i037:['개','통',1],i038:['개','봉',1],i040:['개','병',1],i041:['개','병',1],
  i043:['개','단',1],i047:['개','단',1],i044:['개','망(20kg)',1],i065:['개','통',1],i066:['개','포대',1],i073:['개','봉',1],i092:['개','봉',1],i084:['박스','박스(약 20kg)',1],i102:['박스','박스(6.8kg)',1],i086:['박스','박스',1],i064:['판','판(30알)',1]};
+/* 스지는 kg로 세요(12/6 원하): 박스(6.8kg) → kg. 이미 적힌 재고 숫자는 kg 그대로, 최소 재고는 kg로, 예상 재고 시작값도 kg로 다시 */
+async function migrateUnits2(){if(!S.stockReady||!S.orders.length||!S.cfgReady||!S.est.length){if((S.u2try=(S.u2try||0)+1)<20)setTimeout(()=>migrateUnits2().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV2>=1)return;
+  const o=S.orders.find(x=>x.id==='i102');if(o&&/박스/.test(String(o.unit||''))){if(!await put('orders','i102',{...stripId(o),unit:'kg',min:o.min!=null?Math.round(Number(o.min)*6.8):o.min}))return;
+    const v=(S.stockDoc.c||{}).i102;const T=(S.stockDoc.t||{}).i102||S.stockDoc.at;const it=S.est.find(e=>e.id===(o.est||EST_MAP.i102));
+    if(it&&v!=null&&v!==''&&T){const qty=Number(v);await put('est',it.id,{...stripId(it),base:{qty,at:T,date:dkey(new Date(T))},hist:[{date:dkey(new Date(T)),at:T,qty,est:null,used:null,factor:Number(it.factor)||1,by:'단위 kg로 변경'},...(it.hist||[])].slice(0,30)})}}
+  /* 용량을 아는 품목은 단위에 용량을 붙여요(소스·육수 만듦 때 재료를 빼려면 필요). 숫자는 그대로. */
+  const SZ={i015:['병','병(500ml)'],i010:['통','통(1.7L)'],i105:['통','통(13L)'],i040:['병','병(500ml)'],i107:['봉','봉(3kg)'],i038:['봉','봉(1kg)'],i034:['통','통(2.1kg)'],i035:['봉','봉(1kg)'],i033:['봉','봉(1kg)']};
+  for(const [id,[f,t]] of Object.entries(SZ)){const x=S.orders.find(z=>z.id===id);if(x&&String(x.unit||'')===f)await put('orders',id,{...stripId(x),unit:t})}
+  await putCfg({unitsV2:1})}
 async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){setTimeout(()=>migrateUnits().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV>=1||S.unitBusy)return;S.unitBusy=true;const conv={};
   for(const [id,[from,to,mult]] of Object.entries(UNIT_FIX)){const o=S.orders.find(x=>x.id===id);if(!o||String(o.unit||'개')!==from)continue;
     const body={...stripId(o),unit:to};if(mult!==1&&o.min!=null)body.min=Math.round(o.min*mult);if(mult!==1&&o.th!=null)body.th=Math.round(o.th*mult);
@@ -316,7 +325,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
