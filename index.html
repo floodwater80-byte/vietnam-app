@@ -336,6 +336,10 @@ async function migrateUnits5(){if(!S.orders.length||!S.cfgReady){if((S.u5try=(S.
 async function migrateUnits6(){if(!S.orders.length||!S.cfgReady){if((S.u6try=(S.u6try||0)+1)<20)setTimeout(()=>migrateUnits6().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV6>=1)return;
   for(const [id,t] of [['i027','병(870ml)'],['i029','개(2kg)'],['i045','봉(1kg)']]){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:t})}
   await putCfg({unitsV6:1})}
+/* 12/6: 불여우 고춧가루 굵은·고운 1kg 봉 (엑셀 매입내역 1kg×4, 1kg×3) */
+async function migrateUnits7(){if(!S.orders.length||!S.cfgReady){if((S.u7try=(S.u7try||0)+1)<20)setTimeout(()=>migrateUnits7().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV7>=1)return;
+  for(const id of ['i008','i009']){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:'봉(1kg)'})}
+  await putCfg({unitsV7:1})}
 async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){setTimeout(()=>migrateUnits().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV>=1||S.unitBusy)return;S.unitBusy=true;const conv={};
   for(const [id,[from,to,mult]] of Object.entries(UNIT_FIX)){const o=S.orders.find(x=>x.id===id);if(!o||String(o.unit||'개')!==from)continue;
     const body={...stripId(o),unit:to};if(mult!==1&&o.min!=null)body.min=Math.round(o.min*mult);if(mult!==1&&o.th!=null)body.th=Math.round(o.th*mult);
@@ -343,7 +347,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -434,7 +438,7 @@ function prepLine(x){const st=prepStat(x);if(!st)return '';const fr=st.level>=.9
   const when=(same?'오늘':tm?'내일':(d.getMonth()+1)+'/'+d.getDate()+'('+WK[d.getDay()]+')')+' '+(d.getHours()<12?'오전 ':'오후 ')+((d.getHours()%12)||12)+'시쯤';
   return `<br><span style="${same?'color:#b45309;font-weight:700':''}" class="${same?'':'mute'}">${when} 만들기</span> <span class="mute">· 남은 양 약 ${fr}</span>${same?why:''}`}
 function prepIngLine(x){if(!S.mgr)return '';const P=prepUses();const u=P.out[x.id];if(!u)return S.recipes.length?'<br><span class="mute" style="font-size:12px">레시피를 못 찾아 재료를 안 빼요</span>':'';const m=P.miss[x.id]||[];
-  return `<br><span class="mute" style="font-size:12px">만듦 → 재료 ${u.length}개 재고에서 빼요${m.length?` · <span style="color:#b45309">용량 몰라 못 뺌: ${esc(m.map(n=>String(n).replace(/\(.*?\)/g,'')).join(', '))}</span>`:''}</span>`}
+  return `<br><span class="mute" style="font-size:12px">만듦 → 재료 ${u.length}개 재고에서 빼요${m.length?` · <span style="color:#b45309">재고 1개 용량을 몰라서 못 빼요(품목 수정에서 단위에 용량을 적어 주세요): ${esc(m.map(n=>String(n).replace(/\(.*?\)/g,'')).join(', '))}</span>`:''}</span>`}
 const prepDueN=()=>S.preps.filter(x=>{const st=prepStat(x);return st&&st.due!=null&&st.due<=Date.now()+18e5}).length;
 /* 재고 */
 const stockVal=id=>id in S.pend?S.pend[id].c:((S.stockDoc.c||{})[id]??'');
@@ -600,10 +604,10 @@ function ingAmt(i){const q=Number(i.q);if(!q)return null;const u=String(i.u||'')
 let pmK=null,pmV=null;
 function prepUses(){const k=[S.recipes,S.preps,S.orders,S.est];if(pmK&&k.every((v,i)=>v===pmK[i]))return pmV;pmK=k;const out={},miss={},est=new Set();
   for(const x of S.preps){const r=prepRecipe(x);if(!r)continue;const l=out[x.id]=[];miss[x.id]=[];
-    for(const i of r.ing||[]){const a=ingAmt(i);if(!a)continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;if(g!=null&&g<=2)continue;
+    for(const i of r.ing||[]){const a=ingAmt(i);if(!a||/^(물|정수|정수물|얼음|찬물|뜨거운물|온수|생수)$/.test(nrm(i.n)))continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;if(g!=null&&g<=2)continue;
       const it=(S.est||[]).find(e=>(e.match||[]).filter(Boolean).some(kw=>String(i.n).includes(kw)));
       if(it){let q=null;if(it.unit==='kg'&&g!=null)q=g/1000;else if(it.unit!=='kg'&&it.ml&&g!=null)q=g/it.ml;else if(it.unit!=='kg'&&!/^(g|ml|kg|l|cc)$/.test(a.u))q=a.q;if(q!=null){l.push({e:it.id,q});est.add(it.id);continue}}
-      const ak=Object.keys(ING_ALIAS).find(k=>String(i.n).replace(/\s/g,'').includes(k));const o=(ak&&S.orders.find(z=>z.id===ING_ALIAS[ak]))||ledOrd(i.n);if(o){const sz=sizeOf(o);if(g!=null&&sz){l.push({o:o.id,q:g/sz});continue}if(g==null&&!/^(g|ml)$/.test(a.u)){l.push({o:o.id,q:a.q});continue}}
+      const o=ingOrd(i.n);if(o){const sz=sizeOf(o);if(g!=null&&sz){l.push({o:o.id,q:g/sz});continue}if(g==null&&!/^(g|ml)$/.test(a.u)){l.push({o:o.id,q:a.q});continue}}
       miss[x.id].push(i.n)}}
   pmV={out,miss,est};return pmV}
 /* T 이후 만듦 기록으로 빠진 양 (재고표 품목 o 또는 예상 재고 품목 e) */
@@ -788,7 +792,7 @@ let ucK=null,ucV=null;
 function unitCosts(){const k=[S.estLed,S.orders];if(ucK&&ucK[0]===k[0]&&ucK[1]===k[1])return ucV;ucK=k;const m={};
   for(const x of [...(S.estLed||[])].sort((a,b)=>String(a.date).localeCompare(b.date)))for(const i of x.items||[]){const amt=Number(i.amt)||0;if(amt<=0)continue;const o=ledOrd(i.n);if(!o)continue;const q=ordQty(o,i.q);if(!(q>0))continue;m[o.id]={per:amt/q,date:x.date}}
   ucV=m;return m}
-function ingOrd(n){const ak=Object.keys(ING_ALIAS).find(k=>String(n).replace(/\s/g,'').includes(k));return (ak&&S.orders.find(z=>z.id===ING_ALIAS[ak]))||ledOrd(n)}
+function ingOrd(n){if(/불여우|고춧가루/.test(n)&&!/프릭|쥐똥/.test(n)){const id=/고운/.test(n)?'i009':'i008';const o=S.orders.find(z=>z.id===id);if(o)return o}const ak=Object.keys(ING_ALIAS).find(k=>String(n).replace(/\s/g,'').includes(k));return (ak&&S.orders.find(z=>z.id===ING_ALIAS[ak]))||ledOrd(n)}
 function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).find(r=>/대량|배치/.test(r.name)&&(nrm(r.name).includes(key)||key.includes(nrm(r.name))));if(!r||seen.has(r.id))return null;seen.add(r.id);
   let cost=0,g=0,miss=0;for(const i of r.ing||[]){const c=ingCost(i,seen);const a=ingAmt(i);if(a&&/^(g|ml|cc)$/.test(String(a.u).toLowerCase()))g+=a.q;else if(a&&/^(kg|l)$/.test(String(a.u).toLowerCase()))g+=a.q*1000;if(c==null){if(a)miss++}else cost+=c}
   const L=String(r.name).match(/([\d.]+)\s*L/);const tot=L?Number(L[1])*1000:g;return tot?{per:cost/tot,miss}:null}
