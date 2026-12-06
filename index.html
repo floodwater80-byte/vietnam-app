@@ -806,7 +806,7 @@ function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).fi
   const L=String(r.name).match(/([\d.]+)\s*L/);const ov=Object.entries(BATCH_OUT).find(([k])=>nrm(r.name).includes(k));const tot=ov?ov[1]:L?Number(L[1])*1000:g;return tot?{per:cost/tot,miss}:null}
 function priceOf(n){const P=((S.estMeta||{})._prices||{}).items;if(!P)return null;if(P[n])return P[n];const k=nrm(n);for(const [m,v] of Object.entries(P))if(nrm(m)===k)return v;return null}
 function ingCost(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=String(a.u).toLowerCase();const g=/^(g|ml|cc)$/.test(u)?a.q:/^(kg|l)$/.test(u)?a.q*1000:null;
-  const xp=priceOf(i.n);if(xp&&Number(xp.per)>0){const pu=String(xp.u||'').toLowerCase();if(g!=null&&/^(g|ml)$/.test(pu))return xp.per*g;if(g==null&&!/^(g|ml)$/.test(pu))return xp.per*a.q}
+  const xp=/자체제조/.test(i.n)?null:priceOf(i.n);if(xp&&Number(xp.per)>0){const pu=String(xp.u||'').toLowerCase();if(g!=null&&/^(g|ml)$/.test(pu))return xp.per*g;if(g==null&&!/^(g|ml)$/.test(pu))return xp.per*a.q}
   if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);return b&&g!=null?b.per*g:null}
   const o=ingOrd(i.n);if(!o)return null;const uc=unitCosts()[o.id];if(!uc)return null;if(g!=null){const sz=sizeOf(o);return sz?uc.per*g/sz:null}const cm=String(o.unit||'').match(/\(([\d.]+)\s*(미|개|알|마리|ea)\)/i)||String(o.name||'').match(/([\d.]+)\s*(개|미|알)\)/);return uc.per*a.q/(cm?Number(cm[1]):1)}
 function menuCosts(){const all=menuCosts0();return [...all.filter(m=>!m.miss.length).sort((a,b)=>b.rate-a.rate),...all.filter(m=>m.miss.length).sort((a,b)=>a.miss.length-b.miss.length)]}
