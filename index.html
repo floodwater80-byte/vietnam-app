@@ -318,6 +318,12 @@ async function migrateUnits2(){if(!S.stockReady||!S.orders.length||!S.cfgReady||
   const SZ={i015:['병','병(500ml)'],i010:['통','통(1.7L)'],i105:['통','통(13L)'],i040:['병','병(500ml)'],i107:['봉','봉(3kg)'],i038:['봉','봉(1kg)'],i034:['통','통(2.1kg)'],i035:['봉','봉(1kg)'],i033:['봉','봉(1kg)']};
   for(const [id,[f,t]] of Object.entries(SZ)){const x=S.orders.find(z=>z.id===id);if(x&&String(x.unit||'')===f)await put('orders',id,{...stripId(x),unit:t})}
   await putCfg({unitsV2:1})}
+/* 12/6 원하: 아롱사태는 kg로(박스 약 20kg → kg, 지금 숫자 ×20), 설탕·미원은 15kg 포대를 통에 부어 써요 → 통(15kg) */
+async function migrateUnits3(){if(!S.stockReady||!S.orders.length||!S.cfgReady){if((S.u3try=(S.u3try||0)+1)<20)setTimeout(()=>migrateUnits3().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV3>=1)return;
+  const o=S.orders.find(x=>x.id==='i084');if(o&&/박스/.test(String(o.unit||''))){if(!await put('orders','i084',{...stripId(o),unit:'kg',min:o.min!=null?Math.round(Number(o.min)*20):o.min}))return;
+    const sd=S.stockDoc||{};const v=(sd.c||{}).i084;if(v!=null&&v!==''){const T=(sd.t||{}).i084||sd.at||Date.now();const body={...sd,date:S.today,c:{...(sd.c||{}),i084:String(Math.round(Number(v)*20*10)/10)},t:{...(sd.t||{}),i084:T}};delete body.id;await put('stock',S.today,body)}}
+  for(const id of ['i039','i091']){const x=S.orders.find(z=>z.id===id);if(x&&String(x.unit||'')==='통')await put('orders',id,{...stripId(x),unit:'통(15kg)'})}
+  await putCfg({unitsV3:1})}
 async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){setTimeout(()=>migrateUnits().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV>=1||S.unitBusy)return;S.unitBusy=true;const conv={};
   for(const [id,[from,to,mult]] of Object.entries(UNIT_FIX)){const o=S.orders.find(x=>x.id===id);if(!o||String(o.unit||'개')!==from)continue;
     const body={...stripId(o),unit:to};if(mult!==1&&o.min!=null)body.min=Math.round(o.min*mult);if(mult!==1&&o.th!=null)body.th=Math.round(o.th*mult);
@@ -325,7 +331,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
