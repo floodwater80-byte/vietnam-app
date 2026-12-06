@@ -597,6 +597,7 @@ function estParse(q,it){const s=String(q||'').replace(/,/g,'');let m;
 /* ---------- 소스·육수 ‘만듦’ = 그 레시피 재료를 재고에서 바로 빼기 ----------
    레시피(관리자만 봄)에서 1배치 재료를 읽어 재고표 품목(용량은 단위·이름 괄호에서) 또는 예상 재고 품목에 맞춰요.
    여기에 걸린 예상 재고 품목은 판매 쪽에서 빼지 않아요(중복 차감 없음). */
+const PREP_SCALE={'양파절임':{n:'양파',g:7000}};
 /* 레시피 재료 이름이 재고표 이름과 많이 다른 것 */
 const ING_ALIAS={'스파이시카레':'i016','카레가루매운맛':'i029','발효조미료':'i021','피쉬소스':'i027','노추':'i036','알후추':'i037','통후추':'i037','고추맛기름':'i011','굴소스':'i031','쇠고기다시다':'i033','소고기다시다':'i033','돼지가루':'i017','로띠무':'i017','비엣타이':'i025','아워홈':'i012','화유':'i015'};
 const nrm=x=>String(x||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
@@ -607,7 +608,9 @@ function ingAmt(i){const q=Number(i.q);if(!q)return null;const u=String(i.u||'')
 let pmK=null,pmV=null;
 function prepUses(){const k=[S.recipes,S.preps,S.orders,S.est];if(pmK&&k.every((v,i)=>v===pmK[i]))return pmV;pmK=k;const out={},miss={},est=new Set();
   for(const x of S.preps){const r=prepRecipe(x);if(!r)continue;const l=out[x.id]=[];miss[x.id]=[];
-    for(const i of r.ing||[]){const a=ingAmt(i);if(!a||/^(물|정수|정수물|얼음|찬물|뜨거운물|온수|생수)$/.test(nrm(i.n)))continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;if(g!=null&&g<=2)continue;
+    /* 1번 만드는 양 기준 (12/6 원하: 양파절임은 양파 약 7kg) → 레시피 전체를 그 비율로 */
+    const SC=PREP_SCALE[nrm(x.name)];let k=1;if(SC){const base=(r.ing||[]).find(i=>nrm(i.n)===SC.n||nrm(i.n).startsWith(SC.n));const ba=base&&ingAmt(base);const bg=ba?(/^(kg|l)$/i.test(ba.u)?ba.q*1000:ba.q):0;if(bg>0)k=SC.g/bg}
+    for(const i0 of r.ing||[]){const i=k===1?i0:{...i0,q:Number(i0.q)*k};const a=ingAmt(i);if(!a||/^(물|정수|정수물|얼음|찬물|뜨거운물|온수|생수)$/.test(nrm(i.n)))continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;if(g!=null&&g<=2)continue;
       const it=(S.est||[]).find(e=>(e.match||[]).filter(Boolean).some(kw=>String(i.n).includes(kw)));
       if(it){let q=null;if(it.unit==='kg'&&g!=null)q=g/1000;else if(it.unit!=='kg'&&it.ml&&g!=null)q=g/it.ml;else if(it.unit!=='kg'&&!/^(g|ml|kg|l|cc)$/.test(a.u))q=a.q;if(q!=null){l.push({e:it.id,q});est.add(it.id);continue}}
       const o=ingOrd(i.n);if(o){const sz=sizeOf(o);if(g!=null&&sz){l.push({o:o.id,q:g/sz});continue}if(g==null&&!/^(g|ml)$/.test(a.u)){l.push({o:o.id,q:a.q});continue}}
