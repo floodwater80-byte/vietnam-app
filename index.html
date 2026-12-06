@@ -350,7 +350,12 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+/* 12/3·12/4·12/6 야채가게 카톡 발주 (사장님이 캡처 보냄). 한 번만 넣어요. */
+async function migrateLedKakao(){if(!S.cfgReady){if((S.lkTry=(S.lkTry||0)+1)<20)setTimeout(()=>migrateLedKakao().catch(()=>{}),2500);return}if((S.cfg||{}).ledKakao1>=1)return;
+  const L=[['2026-12-03','19:42',[['숙주','5'],['포찹상추','1'],['쪽파','1']]],['2026-12-04','20:35',[['숙주','5'],['청양고추','1'],['마늘','1'],['쪽파','2'],['고수','1'],['오이','5개']]],['2026-12-06','19:28',[['숙주','4'],['생강','1'],['두부','1'],['양파','20kg']]]];
+  for(const [d,t,it] of L)if(!await put('ledger','kakao-veg-'+d,{date:d,month:d.slice(0,7),vendor:'야채가게',total:0,cat:'식자재',source:'발주',items:it.map(([n,q])=>({n,q,amt:0})),note:'카톡 발주 · 금액은 명세서 들어오면 그걸로 대신해요',by:'Claude (카톡 캡처 읽음)',at:new Date(d+'T'+t+':00+09:00').getTime()}))return;
+  await putCfg({ledKakao1:1})}
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -467,12 +472,18 @@ function ordQty(o,q){const s=String(q||'').replace(/,/g,'');const m=s.match(/-?[
   const kg=/\d\s*(kg|k(?![a-z]))/i.test(s),g=/\d\s*g(?![a-z])/i.test(s)&&!kg;const u=String(o.unit||'');const p=u.match(/([\d.]+)\s*(kg|g)\b/i);
   if((kg||g)&&p){const per=p[2].toLowerCase()==='kg'?+p[1]:p[1]/1000;return (g?n/1000:n)/per}
   if((kg||g)&&!/kg|g\b/i.test(u)){const x=s.match(/[x×*]\s*(\d+)/i)||s.match(/(\d+)\s*(개|봉|팩|통|병|캔|박스|box|b|ea)(?![가-힣a-z])/i);return x?+x[1]:1}return n}
-function ordBuys(o,T){let sum=0;const fd=dkey(new Date(T));for(const x of S.estLed||[]){const d=String(x.date||'');if(d<fd||(d===fd&&(x.at||0)<=T))continue;
+/* 카톡 발주(금액 없음)는 들어온 양으로 바로 더하고, 며칠 안에 같은 품목이 든 명세서·영수증이 들어오면 그걸로 대신해요 (중복 x) */
+let blK=null,blV=null;
+function buyLed(){const L=S.estLed||[];if(blK===L&&blV)return blV;blK=L;const ids=x=>new Set((x.items||[]).map(i=>{const o=ledOrd(i.n);return o?o.id:String(i.n).replace(/\s/g,'')}));
+  const real=L.filter(x=>x.source!=='발주').map(x=>({d:String(x.date),ids:ids(x)}));
+  return blV=L.filter(x=>{if(x.source!=='발주')return true;const d0=String(x.date),d1=dkey(new Date(new Date(d0+'T00:00').getTime()+3*864e5));const my=[...ids(x)];if(!my.length)return true;
+    return !real.some(r=>r.d>=d0&&r.d<=d1&&my.filter(k=>r.ids.has(k)).length*2>=my.length)})}
+function ordBuys(o,T){let sum=0;const fd=dkey(new Date(T));for(const x of buyLed()){const d=String(x.date||'');if(d<fd||(d===fd&&(x.at||0)<=T))continue;
   for(const i of x.items||[]){const t=ledOrd(i.n);if(t&&t.id===o.id){const q=ordQty(o,i.q);if(isFinite(q))sum+=q}}}return sum}
 /* 아직 실사 두 번이 없는 품목: 최근 120일 가계부 구매량으로 하루 사용량 시작값 */
 let r0m=null,r0k=null;
 function ordRate0(o){const k=[S.estLed,S.orders];if(!r0m||r0k[0]!==k[0]||r0k[1]!==k[1]){r0k=k;r0m={};const acc={};
-    for(const x of S.estLed||[])for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q);if(!(isFinite(q)&&q>0))continue;const a=acc[t.id]=acc[t.id]||{sum:0,n:0,first:null};a.sum+=q;a.n++;const d=String(x.date);if(!a.first||d<a.first)a.first=d}
+    for(const x of buyLed())for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q);if(!(isFinite(q)&&q>0))continue;const a=acc[t.id]=acc[t.id]||{sum:0,n:0,first:null};a.sum+=q;a.n++;const d=String(x.date);if(!a.first||d<a.first)a.first=d}
     for(const [id,a] of Object.entries(acc)){if(a.n<2)continue;const days=(Date.now()-new Date(a.first+'T00:00').getTime())/864e5;if(days>=14)r0m[id]=a.sum/days}}
   return r0m[o.id]||0}
 function autoVal(o){const L=ordEst(o);if(L){const c=estCalc(L.it);if(!c)return null;return Math.max(0,c.left)/L.per}
@@ -623,7 +634,7 @@ function prepTake(key,id,T){const P=prepUses();let sum=0;const list=[];for(const
   for(const l of x.log||[])if(l.at>T){sum+=q;list.push({d:dkey(new Date(l.at)),n:x.name+' 만듦',q:-q})}}return {sum,list}}
 function estBuys(it,fromDate,fromAt){const kw=(it.match||[]).filter(Boolean);let sum=0;const list=[];
   {const pt=prepTake('e',it.id,fromAt);sum-=pt.sum;list.push(...pt.list)}
-  for(const x of S.estLed){const d=String(x.date||'');if(d<fromDate||(d===fromDate&&(x.at||0)<=fromAt))continue;
+  for(const x of buyLed()){const d=String(x.date||'');if(d<fromDate||(d===fromDate&&(x.at||0)<=fromAt))continue;
     for(const i of x.items||[])if(kw.some(k=>String(i.n||'').includes(k))){const q=estParse(i.q,it);if(isFinite(q)){sum+=q;list.push({d,n:i.n,q})}}}
   return {sum,list}}
 /* ---------- 판매 기반 사용량 · 자동 보정 · 추천 발주 ----------
@@ -836,8 +847,8 @@ function ledger(){
   return `<div class="mhead"><button class="sq" data-a="mon" data-d="-1" aria-label="이전 달">‹</button><b>${y}.${p2(m)}</b><button class="sq" data-a="mon" data-d="1" aria-label="다음 달">›</button></div>
   ${(()=>{const sales=S.reports.reduce((a,x)=>a+(Number(x.total)||0),0);return `<div class="sum"><div><span>이 달 매출 (마감 보고)</span><b>${won(sales)}</b></div><div><span>이 달 지출</span><b>${won(tot)}</b></div><div><span>남은 돈 (인건비 제외)</span><b style="${sales-tot<0?'color:var(--red)':''}">${won(sales-tot)}</b></div></div>`})()}
   ${reportCard()}
-  <div class="act"><label class="btn pri" style="display:flex;align-items:center;cursor:pointer;flex:1;justify-content:center;min-height:52px">${AI?'사진으로 추가 (자동 읽기)':FB?'영수증 사진은 Claude 대화방에 보내 주세요':'사진 자동 읽기는 Claude 앱에서만 돼요'}<input type="file" id="lgFile" accept="image/*" multiple hidden ${AI?'':'disabled'}></label><button class="btn" data-a="editLedger" style="min-height:52px">+ 직접 입력</button></div>
-  <p class="mute" style="margin:0 2px">네이버·쿠팡 결제 캡처, 거래명세서 사진을 여러 장 한 번에 올리면 날짜·거래처·금액을 읽어서 확인 화면에 띄워 줘요. 확인 후 저장돼요.</p>
+  <div class="act"><label class="btn pri" style="display:flex;align-items:center;cursor:pointer;flex:1;justify-content:center;min-height:52px">${AI?'사진으로 추가 (자동 읽기)':'발주 카톡 · 영수증 캡처 올리기'}<input type="file" id="lgFile" accept="image/*" multiple hidden></label><button class="btn" data-a="editLedger" style="min-height:52px">+ 직접 입력</button></div>
+  <p class="mute" style="margin:0 2px">${AI?'네이버·쿠팡 결제 캡처, 거래명세서 사진을 여러 장 한 번에 올리면 날짜·거래처·금액을 읽어서 확인 화면에 띄워 줘요. 확인 후 저장돼요.':'야채가게 카톡 발주 캡처처럼 글자로 된 화면을 올리면 날짜·품목·수량을 읽어서 확인 화면에 띄워 줘요. 사진은 폰 안에서만 읽어요. 손글씨 전표는 잘 안 읽혀요 → 직접 입력이나 Claude 대화방으로.'}</p>${AI?'':'<button class="btn" data-a="pasteOrd" style="width:100%;margin-top:6px">카톡 글 복사해서 붙여넣기</button>'}
   ${L_.length?`<div class="card"><h2>분류별</h2>${bars(byC)}</div><div class="card"><h2>결제처별</h2>${bars(byS)}</div>
   <div class="card"><h2>내역</h2>${days.map(d=>{const l=L_.filter(x=>x.date===d);return `<p class="cat" style="margin-top:10px">${Number(String(d).slice(5,7))}/${Number(String(d).slice(8))}(${WK[new Date(d+'T00:00').getDay()]}) <span class="mute" style="font-weight:400">${won(l.reduce((a,x)=>a+(Number(x.total)||0),0))}</span></p>${l.map(x=>`<div class="row" data-a="editLedger" data-id="${esc(x.id)}" style="cursor:pointer"><span class="grow"><b>${esc(x.vendor||'거래처 미정')}</b> <span class="ttag" style="background:var(--line);color:var(--sub)">${esc(x.source||'기타')}</span><br><span class="mute">${esc(x.cat||'기타')}${(x.items||[]).length?' · '+esc((x.items||[]).slice(0,3).map(i=>i.n).join(', '))+((x.items||[]).length>3?' 외 '+((x.items||[]).length-3)+'개':''):''}</span></span><span class="money"><b>${won(x.total||0)}</b></span></div>`).join('')}`}).join('')}</div>
   <div class="act"><button class="btn" data-a="copyLedger">이 달 가계부 복사 (엑셀용)</button></div>`:'<div class="empty">이 달 지출 기록이 없어요.</div>'}`}
@@ -1100,18 +1111,20 @@ const A={
     const tot=per.reduce((a,x)=>a+x.g,0);S.payView=S.payView||'month';
     S.payData={months:used,by,per,tot};drawPay()},
   payTab(b){S.payView=b.dataset.v;drawPay()},
-  editLedger(b,pre){const x=pre||S.ledger.find(z=>z.id===b.dataset.id)||{date:S.today,cat:'식자재',source:'기타',items:[]};S.sel=pre?null:(x.id||null);
+  editLedger(b,pre){const x=pre||S.ledger.find(z=>z.id===b.dataset.id)||{date:S.today,cat:'식자재',source:'기타',items:[]};S.sel=pre?null:(x.id||null);S.pre=pre||null;
     sheet(x.id?'지출 수정':'지출 추가',`${form([['ld','날짜',x.date,'date'],['lv','거래처 / 가게',x.vendor],['lt','금액 (원, 실제 결제 금액)',x.total,'number']],'')}
     <label for="lc">분류</label><select class="f" id="lc">${CATS.map(c=>`<option>${c}</option>`).join('')}</select>
-    <label for="lsr">결제처</label><select class="f" id="lsr">${['네이버','쿠팡','거래명세서','카드','현금','계좌이체','기타'].map(c=>`<option>${c}</option>`).join('')}</select>
+    <label for="lsr">결제처</label><select class="f" id="lsr">${['발주','네이버','쿠팡','거래명세서','카드','현금','계좌이체','기타'].map(c=>`<option>${c}</option>`).join('')}</select>
     <label for="li">품목 (한 줄에: 품목, 수량, 금액)</label><textarea class="f" id="li">${esc((x.items||[]).map(i=>[i.n,i.q,i.amt].filter(v=>v!==undefined&&v!=='').join(', ')).join('\n'))}</textarea>
     ${form([['lm','메모',x.note]],'<button class="btn pri" data-a="saveLedger">저장</button>',x.id?'<button class="btn" data-a="delLedger">삭제</button>':'')}`);
     $('#lc').value=CATS.includes(x.cat)?x.cat:'기타';$('#lsr').value=x.source||'기타'},
-  async saveLedger(){const date=v('ld');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){toast('날짜를 넣어 주세요');return}const total=Number(String(v('lt')).replace(/[^\d.-]/g,''));if(!total){toast('금액을 넣어 주세요');return}
+  async saveLedger(){const date=v('ld');if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){toast('날짜를 넣어 주세요');return}const total=Number(String(v('lt')).replace(/[^\d.-]/g,''))||0;if(!total&&$('#lsr').value!=='발주'){toast('금액을 넣어 주세요 (금액 없는 카톡 발주면 결제처를 \'발주\'로)');return}
     const items=$('#li').value.split('\n').map(l=>l.split(/,|\t/).map(z=>z.trim())).filter(r=>r[0]).map(([n,q,amt])=>({n,q:q||'',amt:Number(String(amt||'').replace(/[^\d.-]/g,''))||0}));
     const old=S.ledger.find(z=>z.id===S.sel)||{};
-    if(await put('ledger',S.sel||uid(),{...stripId(old),date,month:date.slice(0,7),vendor:v('lv'),total,cat:$('#lc').value,source:$('#lsr').value,items,note:v('lm'),by:old.by||who()||'관리자',at:old.at||Date.now()})){close();toast('저장했어요');if(S.queue&&S.queue.length)setTimeout(nextQueued,200)}},
+    if(await put('ledger',S.sel||uid(),{...stripId(old),date,month:date.slice(0,7),vendor:v('lv'),total,cat:$('#lc').value,source:$('#lsr').value,items,note:v('lm'),by:old.by||who()||'관리자',at:old.at||(S.pre&&S.pre.at)||Date.now()})){close();toast('저장했어요');if(S.queue&&S.queue.length)setTimeout(nextQueued,200)}},
   async delLedger(){if(await del('ledger',S.sel))close()},
+  pasteOrd(){sheet('카톡 발주 붙여넣기',`<p class="mute">카톡에서 메시지를 길게 눌러 복사하거나, 대화 내보내기 글을 붙여 넣으세요. 날짜 줄(2026년 12월 6일)이 있으면 날짜별로 나눠요.</p><textarea class="f" id="ordTx" style="min-height:220px" placeholder="숙주 4&#10;생강 1&#10;양파 20키로"></textarea><div class="act"><button class="btn pri" data-a="pasteOrdGo">읽기</button></div>`)},
+  pasteOrdGo(){const t=$('#ordTx').value;if(!t.trim()){toast('내용을 붙여 넣어 주세요');return}ordQueue(parseOrdText(t),t)},
   copyLedger(){const rows=[['날짜','거래처','결제처','분류','금액','품목','메모']];for(const x of [...S.ledger].sort((a,b)=>String(a.date).localeCompare(b.date)))rows.push([x.date,x.vendor||'',x.source||'',x.cat||'',x.total||0,(x.items||[]).map(i=>i.n+(i.q?' '+i.q:'')).join(' / '),x.note||'']);copy(rows.map(r=>r.join('\t')).join('\n'),'복사했어요. 엑셀에 붙여넣으세요')},
   skipQueued(){close();setTimeout(nextQueued,100)},
   copyCsv(){const rows=[['이름','날짜','출근','퇴근','근무시간(시간)','시급','금액']];
@@ -1221,6 +1234,40 @@ function nextQueued(){const x=S.queue&&S.queue.shift();if(!x)return;const dup=S.
   A.editLedger(null,x);const h=$('#sheet h3');if(h)h.firstChild.textContent=`확인 후 저장 (${S.qn-S.queue.length}/${S.qn})`;
   const top=document.createElement('div');top.className='info';top.textContent=(/^외상입금/.test(x.note)?'⚠ 외상 대금 입금으로 보여요. 명세서로 이미 지출에 들어갔으면 건너뛰세요 (중복).\n':'')+(dup?'⚠ 같은 날짜·금액의 지출이 이미 있어요. 중복인지 확인해 주세요.\n':'')+'사진에서 읽은 내용이에요. 틀린 곳을 고치고 저장해 주세요.';$('#sheet h3').after(top);
   if(S.queue.length){const b=document.createElement('button');b.className='btn';b.dataset.a='skipQueued';b.textContent='이 건 건너뛰기';$('#sheet .act:last-child').append(b)}}
+/* ---------- 발주 카톡 · 영수증 캡처를 앱 안에서 읽기 (Tesseract, 사진은 서버로 안 보내요) ---------- */
+function jamo(s){let o='';for(const ch of String(s)){const c=ch.charCodeAt(0)-0xAC00;if(c>=0&&c<11172)o+=String.fromCharCode(0x1100+Math.floor(c/588),0x1161+Math.floor(c%588/28))+(c%28?String.fromCharCode(0x11A7+c%28):'');else o+=ch}return o}
+const cho=s=>[...String(s).replace(/\(.*?\)|\s/g,'')].map(ch=>{const c=ch.charCodeAt(0)-0xAC00;return c>=0&&c<11172?String.fromCharCode(0x1100+Math.floor(c/588)):ch}).join('');
+function snapOrd(n){const o=ledOrd(n);if(o)return o;const j=jamo(String(n).replace(/\s/g,''));if(j.length<2)return null;let best=null,bs=0,tie=false;
+  for(const x of S.orders){if(x.grp==='zz-hidden')continue;const a=jamo(String(x.name||'').replace(/\(.*?\)|\s/g,''));if(!a)continue;let sc=1-lev(j,a)/Math.max(j.length,a.length);if(cho(n)===cho(x.name)&&cho(n).length>=2)sc=Math.max(sc,.62);if(sc>bs+1e-9){bs=sc;best=x;tie=false}else if(best&&Math.abs(sc-bs)<1e-9&&String(x.name).replace(/\(.*?\)|\s/g,'')!==String(best.name).replace(/\(.*?\)|\s/g,''))tie=true}
+  return bs>=.6&&!tie?best:null}
+const ORD_STOP=/감사|부탁|드립|합니다|입니다|메시지|입력|수정|읽음|오전|오후|요일|사진|이모티콘|삭제|전화|통화|^[가-힣]?$/;
+function parseOrdText(text){const yr=new Date().getFullYear();let date=S.today,seen=false;const by={};const cur=()=>by[date]=by[date]||{date,at:0,items:[],total:0};
+  for(let l of String(text).split('\n')){l=l.replace(/[|｜>]/g,' ').trim();if(!l)continue;
+    let m=l.match(/(?:(20\d{2})\s*[년.\/-]\s*)?(\d{1,2})\s*(?:월|[.\/-])\s*(\d{1,2})\s*(?:일|\.)?/);
+    if(m&&(m[1]||/월\s*\d{1,2}\s*일/.test(l))&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31){seen=true;date=(m[1]||yr)+'-'+p2(m[2])+'-'+p2(m[3]);l=l.replace(m[0],' ').replace(/[월화수목금토일]요일/,' ')}
+    const tm=l.match(/(오전|오후)\s*(\d{1,2})\s*:\s*(\d{2})/);if(tm){const h=(+tm[2])%12+(tm[1]==='오후'?12:0);const e=cur();e.at=Math.max(e.at,new Date(date+'T'+p2(h)+':'+tm[3]).getTime());l=l.replace(tm[0],' ')}
+    l=l.replace(/\[[^\]]*\]/g,' ').replace(/^[^:]{1,12}\s:\s/,' ').replace(/^[,\s]+/,'');
+    const tot=l.match(/(합계|총액|결제\s*금액|청구\s*금액)[^\d]*([\d,]{3,})/);if(tot){cur().total=Number(tot[2].replace(/,/g,''));continue}
+    const re=/([가-힣A-Za-z][가-힣A-Za-z ]{0,14}?)\s*(\d+(?:\.\d+)?)\s*(키로|킬로|kg|k|g|박스|box|b|개|단|봉|팩|통|병|판|망|포|ea)?(?![\d:,.]*\d)/gi;let r,last=null;
+    while((r=re.exec(l))){let n=r[1].replace(/\s+/g,'').replace(/^(추가|그리고|및|또)/,'');if(n.length<2&&!/^[가-힣]$/.test(n))continue;if(!n||ORD_STOP.test(n)||n.length>10)continue;
+      let u=(r[3]||'').toLowerCase();u=/키로|킬로|^k$|kg/.test(u)?'kg':/^b$|box|박스/.test(u)?'박스':u;const o=snapOrd(n);
+      const it={n:o?String(o.name).replace(/\s*\(.*?\)/g,''):n,q:r[2]+u,amt:0,raw:n,pre:!seen&&!o};
+      const rest=l.slice(re.lastIndex).match(/^[^가-힣]*?([\d,]{4,}|\d{3,})\s*원?/);if(rest){it.amt=Number(rest[1].replace(/,/g,''))||0;re.lastIndex+=rest[0].length}
+      cur().items.push(it);last=it}}
+  if(seen)for(const e of Object.values(by))e.items=e.items.filter(i=>!i.pre);
+  return Object.values(by).filter(e=>e.items.length).sort((a,b)=>a.date.localeCompare(b.date))}
+function ordQueue(list,text){if(!list.length){sheet('품목을 못 찾았어요',`<div class="empty">읽은 글자에서 '품목 수량'(예: 숙주 4)을 찾지 못했어요. 아래 글자를 고쳐서 다시 읽거나, 직접 입력해 주세요.</div><textarea class="f" id="ordTx" style="min-height:200px">${esc(text||'')}</textarea><div class="act"><button class="btn pri" data-a="pasteOrdGo">다시 읽기</button></div>`);return}
+  S.queue=list.map(e=>{const amt=e.items.reduce((a,i)=>a+(i.amt||0),0);const vs={};for(const i of e.items){const o=snapOrd(i.n);if(o){const v_=vendorOf(o);vs[v_]=(vs[v_]||0)+1}}const vendor=Object.entries(vs).sort((a,b)=>b[1]-a[1]).map(x=>x[0])[0]||'';
+    const miss=e.items.filter(i=>!snapOrd(i.n)).map(i=>i.n);
+    return {date:e.date,at:e.at||undefined,vendor,source:amt||e.total?'거래명세서':'발주',cat:'식자재',total:e.total||amt||0,items:e.items.map(({n,q,amt})=>({n,q,amt})),note:(amt||e.total?'':'카톡 발주 · 금액은 명세서 들어오면 그걸로 대신해요')+(miss.length?` · 발주표에 없는 이름: ${miss.join(', ')}`:'')}});
+  S.qn=S.queue.length;nextQueued()}
+async function ocrPrep(f){const bm=await createImageBitmap(f);const k=Math.min(2,2600/Math.max(bm.width,bm.height)*1.6);const c=document.createElement('canvas');c.width=Math.round(bm.width*k);c.height=Math.round(bm.height*k);const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(bm,0,0,c.width,c.height);
+  const d=x.getImageData(0,0,c.width,c.height),p=d.data;for(let i=0;i<p.length;i+=4){const L=.3*p[i]+.59*p[i+1]+.11*p[i+2];p[i]=p[i+1]=p[i+2]=L}x.putImageData(d,0,0);return c}
+async function readOrdShots(files){if(!files.length)return;sheet('캡처 읽는 중','<div class="empty" id="ocrP">읽기 도구를 준비하고 있어요… (처음 한 번은 10~20초 걸려요)</div>');
+  try{const T=await loadScript('ocr/tesseract.min.js','Tesseract');const w=await T.createWorker('kor',1,{workerPath:'ocr/worker.min.js',corePath:'ocr/',langPath:'ocr/',gzip:true,workerBlobURL:false});
+    let text='';let i=0;for(const f of files){i++;const el=$('#ocrP');if(el)el.textContent=`${i}/${files.length}장 읽는 중…`;const {data}=await w.recognize(await ocrPrep(f));text+=(data.text||'')+'\n'}
+    await w.terminate();ordQueue(parseOrdText(text),text)}
+  catch(e){sheet('캡처를 읽지 못했어요',`<div class="empty">${esc(e&&e.message||'다시 한 번 해 주세요.')}</div>`)}}
 async function importData(f){let data,raw='';try{raw=String(await f.text());data=JSON.parse(raw)}catch(e){toast('내용을 읽지 못했어요 ('+raw.length+'자). 복사가 끝까지 안 됐을 수 있어요');return}
   sheet('데이터 가져오는 중','<div class="empty" id="impP">시작…</div>');let n=0;const errs=[];const skip=[];
   if(data.prices&&typeof data.prices==='object'){if(await put('est','_prices',{at:Date.now(),note:data.note||'',items:data.prices}))n+=Object.keys(data.prices).length;else errs.push('재료 단가 저장 실패 (관리자 로그인 필요)')}
@@ -1243,7 +1290,7 @@ async function importData(f){let data,raw='';try{raw=String(await f.text());data
     const el=$('#impP');if(el)el.textContent=n+'개 넣는 중…'+(errs.length?' (실패 '+errs.length+')':'')}}
   if(!db){lsSave();syncLocal()}
   sheet(errs.length?'일부 실패':'가져오기 완료',`<p>${n}개 항목을 가져왔어요.${skip.length?'<br>이미 있어서 건너뜀: '+esc(skip.join(', ')):''}${errs.length?' 실패 '+errs.length+'개:':''}</p>${errs.length?`<div class="info" style="max-height:240px;overflow:auto">${esc(errs.slice(0,30).join('\n'))}</div>`:''}`)}
-document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='shotFile'||e.target.id==='shotFile2'){const f=[...e.target.files];e.target.value='';if(f.length)readShots(f);return}if(e.target.id==='salesFile'){const f=e.target.files[0];e.target.value='';if(f)readSalesFile(f);return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';readPhotos(f)}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='shotFile'||e.target.id==='shotFile2'){const f=[...e.target.files];e.target.value='';if(f.length)readShots(f);return}if(e.target.id==='salesFile'){const f=e.target.files[0];e.target.value='';if(f)readSalesFile(f);return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';if(AI)readPhotos(f);else readOrdShots(f)}});
 let composing=false;
 document.addEventListener('compositionstart',()=>{composing=true});
 document.addEventListener('compositionend',e=>{composing=false;if(e.target.id==='q'){S.q=e.target.value;render()}});
