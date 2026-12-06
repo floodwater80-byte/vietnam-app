@@ -218,7 +218,7 @@ const COLS=['staff','orders','groups','recipes','manuals','lists','preps'];
 const ADMIN_COLS=['recipes','est'];
 const DL0=[{n:'네이버 택배 발주',t:'11:00',d:'월화수목금토일'},{n:'네이버 택배 발주',t:'14:00',d:'월화수목금토일'},{n:'월드푸드 발주',t:'16:00',d:'월화수목금토일'},{n:'동남아식자재 발주',t:'18:00',d:'월화수목금토일'}];
 const CATS=['식자재','소모품','주류·음료','배달·수수료','공과금·임대료','인건비','기타'];
-const S={estMeta:{},est:[],estLed:[],estOpen:ls.get('vn-estOpen',true),ledger:[],reports:[],repDone:[],memos:[],wages:{},admins:[],preps:[],staff:[],punches:[],orders:[],groups:[],recipes:[],manuals:[],lists:[],checks:[],stockDoc:{},cfg:{},tab:'home',mgr:false,month:mkey(new Date()),today:dkey(new Date()),mode:'wait',q:'',rcat:'전체',grp:'전체',sel:null,me:ls.get('vn-me',null),pend:{}};
+const S={estMeta:{},est:[],estLed:[],estOpen:ls.get('vn-estOpen',true),ledger:[],reports:[],repDone:[],memos:[],wages:{},admins:[],preps:[],staff:[],punches:[],orders:[],groups:[],recipes:[],manuals:[],lists:[],checks:[],stockDoc:{},cfg:{},tab:'home',mgr:false,month:mkey(new Date()),today:dkey(new Date()),mode:'wait',q:'',rcat:'전체',grp:'전체',sel:null,me:ls.get('vn-me',null),pend:{},ordAll:ls.get('vn-ordAll',false),gOpen:{}};
 let db=null;const subs={};let FB=false;
 
 /* ---------- 저장소: Firebase 또는 Claude db, 둘 다 없으면 이 기기 ---------- */
@@ -282,6 +282,15 @@ async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u
   const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}subAdmin()}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
 let migrated=false;
 /* 재고표에 적어 둔 실사값이 예상 재고 기준보다 새것이면 그걸 기준으로 맞춰요 (보정 학습 없이 시작점만) */
+/* 소스·육수 요일별 무게: 이름이 들어간 메뉴(없으면 전체) 판매가 많은 요일일수록 빨리 줄어요 */
+async function syncPrepWk(){if(!S.mgr||!db||!S.preps.length)return;const days=salesDays().filter(d=>!SALES0[d]||(S.estMeta||{})['_sales_'+d]);if(days.length<7)return;
+  for(const x of S.preps){const kw=String(x.name||'').replace(/소스|육수|반죽|\s/g,'');const sum=[0,0,0,0,0,0,0],cnt=[0,0,0,0,0,0,0];
+    let hit=0;for(const d of days){const it=(salesDoc(d)||{}).items||{};let q=0;for(const [n,v] of Object.entries(it))if(kw.length>=2&&String(n).replace(/\s/g,'').includes(kw))q+=Number(v)||0;hit+=q}
+    const useKw=hit/days.length>=5;
+    for(const d of days){const it=(salesDoc(d)||{}).items||{};let q=0;for(const [n,v] of Object.entries(it))if(!useKw||String(n).replace(/\s/g,'').includes(kw))q+=Number(v)||0;const w=new Date(d+'T00:00').getDay();sum[w]+=q;cnt[w]++}
+    const avg=sum.map((v,i)=>cnt[i]?v/cnt[i]:null);const have=avg.filter(v=>v!=null);if(!have.length)continue;const m=have.reduce((a,b)=>a+b,0)/have.length;if(!m)continue;
+    const wk=avg.map(v=>v==null?1:Math.round(v/m*100)/100);const old=x.wk||[];if(wk.every((v,i)=>Math.abs(v-(Number(old[i])||1))<.05))continue;
+    await put('preps',x.id,{...stripId(x),wk})}}
 let sbTry=0,sbT=null;async function syncBases(){if(!S.mgr||!db)return;if(!S.stockReady||!S.orders.length||!S.est.length){if(++sbTry<20)setTimeout(()=>syncBases().catch(()=>{}),2500);return}
   for(const o of S.orders){const L=ordEst(o);if(!L)continue;const v=(S.stockDoc.c||{})[o.id];if(v==null||v===''||!isFinite(Number(v)))continue;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)continue;
     const it=L.it;if(it.base&&it.base.at>=T-60000)continue;const qty=Math.round(Number(v)*L.per*1000)/1000;
@@ -307,7 +316,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await syncBases()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -374,6 +383,30 @@ function attAlerts(){const out=[];const d=new Date();const wd=WK[d.getDay()];con
 /* 소스·육수 */
 const ago=at=>{const h=Math.floor((Date.now()-at)/3600000);return '+'+Math.max(0,h)+'h'};
 const md=at=>{const d=new Date(at);return (d.getMonth()+1)+'/'+d.getDate()+' '+hm(at)};
+/* ---------- 소스·육수: 언제 다시 만들어야 하는지 ----------
+   ‘만듦’ 때 적은 남은 양(없음·1/3·반·많이)과 기록 사이 시간으로 하루에 한 통(1회분)을 얼마나 쓰는지 배워요.
+   영업시간(11~22시)에만 줄고, 요일별 판매가 많은 날은 더 빨리 줄어요(wk: 관리자 로그인 때 판매로 계산해 저장).
+   남은 양이 1/3이 되기 전에 알려요. 숙성·다음날 사용 품목(육수, 양파절임)은 하루 먼저 알려요. */
+const P_OPEN=11,P_CLOSE=22;
+function openDays(t0,t1,wk){let s=0;let t=t0;let g=0;while(t<t1&&g++<400){const d=new Date(t);const d0=new Date(d.getFullYear(),d.getMonth(),d.getDate()).getTime();
+  const a=Math.max(t,d0+P_OPEN*36e5),b=Math.min(t1,d0+P_CLOSE*36e5);if(b>a)s+=(b-a)/((P_CLOSE-P_OPEN)*36e5)*((wk&&Number(wk[d.getDay()]))||1);t=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime()}return s}
+const prepLead=x=>x.lead!=null&&x.lead!==''?Number(x.lead):(/육수|양파절임/.test(x.name||'')?24:0);
+const prepDef=x=>/육수/.test(x.name||'')?1:/양파절임/.test(x.name||'')?.5:.34;
+function prepRate(x){const L=[...(x.log||[])].sort((a,b)=>a.at-b.at);const r=[];
+  for(let i=1;i<L.length;i++){const a=L[i-1],b=L[i];const w=openDays(a.at,b.at,x.wk);if(w<.2)continue;const used=(a.left??.34)+1-(b.left??.34);if(used>0)r.push(used/w)}
+  const t=r.slice(-6).sort((a,b)=>a-b);return t.length?{per:t[Math.floor(t.length/2)],n:t.length}:{per:prepDef(x),n:0}}
+function prepStat(x){if(!x.made)return null;const R=prepRate(x);const L0=((x.log||[])[0]||{});const start=(L0.at===x.made&&L0.left!=null?L0.left:.34)+1;const now=Date.now();
+  const lvl=t=>start-R.per*openDays(x.made,t,x.wk);const lead=prepLead(x)*36e5;const level=Math.max(0,lvl(now));
+  let due=null;if(lvl(now+lead)<=1/3)due=now;else for(let t=now;t<now+10*864e5;t+=18e5){if(lvl(t+lead)<=1/3){due=t;break}}
+  return {level,due,per:R.per,n:R.n,lead:prepLead(x)}}
+function prepLine(x){const st=prepStat(x);if(!st)return '';const fr=st.level>=.9?'많이':st.level>=.6?'반 넘게':st.level>=.4?'반쯤':st.level>=.2?'1/3쯤':'거의 없음';
+  const why=st.lead?` <span class="mute">(${/양파절임/.test(x.name)?'하루 숙성':/육수/.test(x.name)?'다음 날 쓸 양':'준비 '+st.lead+'시간'} 감안)</span>`:'';
+  if(st.due==null)return `<br><span class="mute">남은 양 약 ${fr}</span>`;const now=Date.now();const d=new Date(st.due),td=new Date();
+  if(st.due<=now+18e5)return `<br><b style="color:var(--red)">지금 만들어야 해요</b> <span class="mute">· 남은 양 약 ${fr}</span>${why}`;
+  const same=d.toDateString()===td.toDateString();const tm=new Date(td.getFullYear(),td.getMonth(),td.getDate()+1).toDateString()===d.toDateString();
+  const when=(same?'오늘':tm?'내일':(d.getMonth()+1)+'/'+d.getDate()+'('+WK[d.getDay()]+')')+' '+(d.getHours()<12?'오전 ':'오후 ')+((d.getHours()%12)||12)+'시쯤';
+  return `<br><span style="${same?'color:#b45309;font-weight:700':''}" class="${same?'':'mute'}">${when} 만들기</span> <span class="mute">· 남은 양 약 ${fr}</span>${same?why:''}`}
+const prepDueN=()=>S.preps.filter(x=>{const st=prepStat(x);return st&&st.due!=null&&st.due<=Date.now()+18e5}).length;
 /* 재고 */
 const stockVal=id=>id in S.pend?S.pend[id].c:((S.stockDoc.c||{})[id]??'');
 const shortVal=id=>id in S.pend&&'s' in S.pend[id]?S.pend[id].s:!!(S.stockDoc.s||{})[id];
@@ -447,7 +480,7 @@ function home(){
   ${S.mgr&&lists.length?`<h2 style="margin:22px 0 8px">오늘 할 일</h2><div class="grid" style="margin-top:0">${lists.map(l=>{const p=prog(l);const done=p.t&&p.n===p.t;return `<button class="mcard ${done?'done':''}" data-a="openList" data-id="${esc(l.id)}"><span class="num">${done?'✓':p.n+'/'+p.t}</span><span><b>${esc(l.title)}</b><span>${l.tag?esc(l.tag)+' · ':''}${done?'완료':esc(l.sub||'')}</span></span></button>`}).join('')}
   <button class="mcard" data-tab="order"><span class="num" style="${shortN?'background:var(--red);color:#fff':''}">${shortN}</span><span><b>재고 · 발주</b><span>${shortN?'발주 필요한 품목 '+shortN+'개':'남은 수량 적고 부족 품목 확인'}</span></span></button></div>`:''}
   ${S.mgr?(()=>{const a=attAlerts();return a.length?`<div class="card notice"><h2>근태 알림 <span class="cnt">${a.length}건</span></h2>${a.map(x=>`<div class="row" data-a="staffLog" data-id="${esc(x.s.id)}" style="cursor:pointer"><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b><br><span class="mute" ${x.red?'style="color:var(--red)"':''}>${esc(x.t)}</span></span><span class="ghost">고치기</span></div>`).join('')}</div>`:''})():''}
-  ${S.preps.length||S.mgr?`<div class="card"><h2>소스 · 육수 <span class="cnt">만든 지 몇 시간</span></h2>${[...S.preps].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>`<div class="row"><span class="grow"><b>${esc(x.name)}</b><br><span class="mute">${x.made?md(x.made)+(x.by?' · '+esc(x.by):''):'아직 기록 없음'}</span></span>${x.made?`<span class="hrs ${x.warn&&(Date.now()-x.made)/3600000>=x.warn?'y':''}">${ago(x.made)}</span>`:''}<button class="btn sm" data-a="prepMade" data-id="${esc(x.id)}">만듦</button></div>`).join('')||'<p class="mute">관리자 → 아래 버튼으로 소스·육수 종류를 넣어 주세요.</p>'}${S.mgr?'<div class="act"><button class="btn sm" data-a="editPreps">종류 편집</button></div>':''}</div>`:''}
+  ${S.preps.length||S.mgr?`<div class="card"><h2>소스 · 육수 <span class="cnt">${prepDueN()?`<b style="color:var(--red)">지금 만들 것 ${prepDueN()}개</b>`:'만든 지 몇 시간'}</span></h2>${[...S.preps].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>`<div class="row"><span class="grow"><b>${esc(x.name)}</b><br><span class="mute">${x.made?md(x.made)+(x.by?' · '+esc(x.by):''):'아직 기록 없음'}</span>${prepLine(x)}</span>${x.made?`<span class="hrs ${x.warn&&(Date.now()-x.made)/3600000>=x.warn?'y':''}">${ago(x.made)}</span>`:''}<button class="btn sm" data-a="prepMade" data-id="${esc(x.id)}">만듦</button></div>`).join('')||'<p class="mute">관리자 → 아래 버튼으로 소스·육수 종류를 넣어 주세요.</p>'}${S.mgr?'<div class="act"><button class="btn sm" data-a="editPreps">종류 편집</button></div>':''}</div>`:''}
   ${dl.length?`<div class="card"><h2>오늘 발주 마감 <span class="cnt">관리자에게만 보여요</span></h2>${dl.map(x=>`<div class="row"><span class="t">${hm(x.at)}</span><span class="grow">${esc(x.n)}</span>${x.done?'<span class="pill pin">완료</span>':now>=x.at?'<span class="pill pout">마감됨</span>':`<button class="btn sm" data-a="dlDone" data-k="${esc(x.n+'@'+x.t)}">완료</button>`}</div>`).join('')}</div>`:''}
   <div class="card"><h2>인수인계 메모 <span class="cnt">다음 근무자에게</span></h2>
   <div class="memo-in"><textarea class="f" id="memoT" placeholder="예: 숙주 오후에 들어와요. 2번 테이블 의자 흔들려요." style="min-height:64px"></textarea><button class="btn pri" data-a="addMemo">남기기</button></div>
@@ -642,23 +675,35 @@ const EST_MAP={d01:'ed01',d02:'ed02',d03:'ed03',d04:'ed04',d05:'ed05',d06:'ed06'
 function estDays(o){if(!S.est||!S.est.length)return '';const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it||!it.base)return '';const c=estCalc(it);if(!c||c.daysLeft==null)return '';const d=Math.max(0,c.daysLeft);const need=needDays(it);return ` <span class="mute" style="font-size:11px;font-weight:400;${d<need?'color:#b45309':''}">약 ${d<10?d.toFixed(1):Math.round(d)}일치</span>`}
 function silsaDue(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return [];return [...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).filter(it=>!it.base||Date.now()-(it.base.at||0)>=7*864e5)}
 function silsaAlarm(){const d=silsaDue();if(!d.length)return '';return `<div class="alarm" style="flex-wrap:wrap"><b>📋 주간 실사 ${d.length}개</b><span>마지막 실사가 7일 넘었어요. 남은 양을 세어 넣어 주세요.</span><div style="display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px">${d.map(it=>`<button class="btn sm" data-a="estCount" data-id="${esc(it.id)}">${esc(it.name)}</button>`).join('')}</div></div>`}
-function order(){return silsaAlarm()+estCard()+orderBase()}
+function order(){return silsaAlarm()+vendorCard()+estCard()+orderBase()}
+/* 발주처: 품목에 따로 적은 곳, 없으면 분류 이름에서 */
+function vendorOf(o){if(o.vendor)return o.vendor;const g=S.groups.find(x=>x.id===o.grp);const n=String((g||{}).name||'기타');
+  if(/쿠팡/.test(n))return '쿠팡';if(/^야채/.test(n))return '야채가게';if(/고기/.test(n))return '고기 (다민푸드 등)';if(/음료|주류/.test(n))return '음료 · 주류';return n}
+function vendorDl(v){const k=String(v).replace(/\s|\(.*?\)/g,'').slice(0,3);if(k.length<2)return null;const l=todayDl().filter(x=>String(x.n).replace(/\s/g,'').includes(k)||String(x.n).replace(/\s/g,'').slice(0,3)===k);return l.find(x=>!x.done&&x.at>Date.now())||l[0]||null}
+function ordRec(o){const L=ordEst(o);if(!L)return '';const c=estCalc(L.it);const r=c&&recOrder(L.it,c);return r?r.n+r.u:''}
+function vendorCard(){const nd=S.orders.filter(o=>o.grp!=='zz-hidden'&&need(o));if(!nd.length)return '';const by={};for(const o of nd)(by[vendorOf(o)]=by[vendorOf(o)]||[]).push(o);
+  const now=Date.now();const vs=Object.keys(by).map(v=>({v,dl:vendorDl(v),l:by[v]})).sort((a,b)=>{const k=x=>!x.dl?2e13:x.dl.done||x.dl.at<now?3e13+x.dl.at:x.dl.at;return k(a)-k(b)||b.l.length-a.l.length});
+  return `<div class="card"><h2>오늘 주문할 곳 <span class="cnt">${nd.length}개 품목 · ${vs.length}곳</span></h2>${vs.map(x=>{const d=x.dl;const left=d&&!d.done&&d.at>now?Math.round((d.at-now)/6e4):null;
+    return `<div class="row" style="align-items:flex-start"><span class="grow"><b>${esc(x.v)}</b> ${d?`<span class="ttag" style="${left!=null&&left<=90?'background:var(--red);color:#fff':'background:var(--line);color:var(--sub)'}">${d.done?'주문 완료':left!=null?hm(d.at)+' 마감'+(left<=90?' · '+left+'분 남음':''):'마감 지남'}</span>`:''}<br><span class="mute">${x.l.map(o=>{const r=ordRec(o);return esc(o.name)+(r?' '+r:'')}).join(' · ')}</span></span><button class="btn sm" data-a="copyVendor" data-v="${esc(x.v)}">복사</button></div>`}).join('')}</div>`}
 function orderBase(){
   const q=S.q.trim();const gs=grpList();const shortN=S.orders.filter(need).length;const repN=S.orders.filter(report).length;
-  const shown=gs.filter(g=>S.grp==='전체'||g.id===S.grp);const sd=S.stockDoc;
-  const body=shown.map(g=>{const its=itemsOf(g.id).filter(o=>!q||o.name.includes(q));if(!its.length)return '';
-    return `<p class="cat">${esc(g.name)}${g.note?` <span class="mute" style="font-weight:400">· ${esc(g.note)}</span>`:''}${S.mgr?` <button class="ghost" data-a="editGroup" data-id="${esc(g.id)}">수정</button>`:''}</p><div class="card" style="margin-top:6px;padding:4px 14px">${its.map(o=>{const v=stockVal(o.id);const ev=effVal(o);const n=need(o),r=report(o);
+  const shown=gs.filter(g=>S.grp==='전체'||g.id===S.grp);const sd=S.stockDoc;const all=S.ordAll||!!q;const pins=S.orders.filter(o=>o.pin&&(!q||o.name.includes(q)));
+  const rowsOf=its=>its.map(o=>{const v=stockVal(o.id);const ev=effVal(o);const n=need(o),r=report(o);
     const un=String(o.unit||'개');const us=un.replace(/\(.*\)/,'');const ud=(un.match(/\((.*)\)/)||[])[1];
     return `<div class="row"><span class="grow"><b>${esc(o.name)}</b>${estDays(o)}${ud?`<br><span class="mute" style="font-size:12px">1${esc(us)} = ${esc(ud)}</span>`:''}</span>
     <input class="qty qmin" type="number" inputmode="decimal" id="mn-${esc(o.id)}" data-min="${esc(o.id)}" placeholder="최소" value="${esc(o.min??'')}" aria-label="${esc(o.name)} 최소 재고" ${S.mgr?'':'disabled title="관리자만 바꿀 수 있어요"'}>
     <span class="qwrap"><input class="qty" type="number" inputmode="decimal" id="st-${esc(o.id)}" data-st="${esc(o.id)}" placeholder="${ev!==v&&ev!==''?'≈'+esc(ev):'남은'}" value="${esc(ev!==v?'':v)}" ${ev!==v?'style="border-style:dashed"':''} aria-label="${esc(o.name)} 남은 수량 (${esc(us)})"><span class="unit">${esc(us)}</span></span>
     <button class="tog ${shortVal(o.id)?'on':''}" data-a="short" data-id="${esc(o.id)}" aria-label="${esc(o.name)} 부족 표시">부족</button>
-    <span class="need ${n||r?'y':'z'}" data-a="editMin" data-id="${esc(o.id)}" style="cursor:pointer" title="발주 기준 바꾸기">${n?'발주':r?'보고':ev!==''?'OK':'–'}</span>${S.mgr?`<button class="ghost" data-a="editOrder" data-id="${esc(o.id)}">수정</button>`:''}</div>`}).join('')}</div>`}).join('');
+    <span class="need ${n||r?'y':'z'}" data-a="editMin" data-id="${esc(o.id)}" style="cursor:pointer" title="발주 기준 바꾸기">${n?'발주':r?'보고':ev!==''?'OK':'–'}</span>${S.mgr?`<button class="ghost" data-a="editOrder" data-id="${esc(o.id)}">수정</button>`:''}</div>`}).join('');
+  const body=shown.map(g=>{const its=itemsOf(g.id).filter(o=>!q||o.name.includes(q));if(!its.length)return '';const hot=its.filter(o=>need(o)||report(o)||shortVal(o.id));const open=all||S.gOpen[g.id];const vis=open?its:hot;
+    return `<p class="cat">${esc(g.name)} <span class="mute" style="font-weight:400">${hot.length?`<b style="color:var(--red)">발주 ${hot.length}</b> · `:''}${its.length}개${g.note?' · '+esc(g.note):''}</span>${S.mgr?` <button class="ghost" data-a="editGroup" data-id="${esc(g.id)}">수정</button>`:''}</p>${vis.length?`<div class="card" style="margin-top:6px;padding:4px 14px">${rowsOf(vis)}</div>`:''}${!all&&its.length>hot.length?`<button class="btn sm" style="width:100%;margin:6px 0 4px" data-a="gOpen" data-g="${esc(g.id)}">${open?'넉넉한 품목 접기 ▲':`넉넉한 품목 ${its.length-hot.length}개 보기 ▼`}</button>`:''}`}).join('');
   return `<input class="search" id="q" placeholder="품목 찾기" value="${esc(S.q)}">
+  <div class="tabs"><button class="${S.ordAll?'':'on'}" data-a="ordAll" data-v="">발주할 것만</button><button class="${S.ordAll?'on':''}" data-a="ordAll" data-v="1">전부 펼치기</button></div>
+  ${pins.length?`<p class="cat">★ 자주 보는 품목</p><div class="card" style="margin-top:6px;padding:4px 14px">${rowsOf(pins)}</div>`:''}
   <div class="tabs">${[{id:'전체',name:'전체'},...gs].map(g=>`<button class="${g.id===S.grp?'on':''}" data-a="grp" data-c="${esc(g.id)}">${esc(g.name)}</button>`).join('')}</div>
+  ${body||`<div class="empty">${S.orders.length?'찾는 품목이 없어요.':'발주표가 비어 있어요.'}</div>`}
   <p class="mute" style="margin:4px 2px 0">왼쪽 칸은 최소 재고, 오른쪽 칸은 지금 남은 수량이에요. 남은 수량이 최소 이하면 빨간 ‘발주’로 바뀌어요.${S.mgr?' 흐린 ≈숫자는 마지막 실사에서 그 뒤 판매·사용량을 깎고 입고를 더한 자동 예상값이에요. 직접 세서 넣으면 그 숫자로 다시 시작하고 계산이 보정돼요.':''}${sd.by?` 마지막 입력: ${esc(sd.by)} ${sd.at?(S.stockFrom?Number(S.stockFrom.slice(5,7))+'/'+Number(S.stockFrom.slice(8))+' ':'')+hm(sd.at):''}`:''}</p>
   ${S.mgr?'<div class="act"><button class="btn pri" data-a="editOrder">+ 품목 추가</button><button class="btn" data-a="editGroup">+ 분류 추가</button><button class="btn" data-a="bulk">엑셀에서 붙여넣기</button></div>':''}
-  ${body||`<div class="empty">${S.orders.length?'찾는 품목이 없어요.':'발주표가 비어 있어요.'}</div>`}
   ${S.orders.length?`<div class="act sticky"><button class="btn pri" data-a="copyOrder" style="flex:1;min-height:52px">발주 목록 복사 (${shortN})</button><button class="btn" data-a="copyReport" style="flex:1;min-height:52px">재고 보고 복사${repN?' ('+repN+')':''}</button></div>`:''}`}
 function ledger(){
   const [y,m]=S.month.split('-').map(Number);const L_=[...S.ledger].sort((a,b)=>String(b.date).localeCompare(a.date)||(b.at||0)-(a.at||0));
@@ -859,16 +904,18 @@ const A={
   async readMemo(b){const m=S.memos.find(x=>x.id===b.dataset.id);if(!m)return;await put('memos',m.id,{...stripId(m),reads:{...(m.reads||{}),[who()]:Date.now()}})},
   async delMemo(b){await del('memos',b.dataset.id)},
   prepMade(b){const x=S.preps.find(z=>z.id===b.dataset.id);if(!x)return;S.sel=x.id;const d=new Date();
-    sheet(esc(x.name)+' 만듦',`<p style="font-size:18px">지금 <b>${hm(Date.now())}</b>에 만든 걸로 기록할까요?</p><div class="btns"><button class="big in" data-a="savePrep" data-now="1">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="prepCustom">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>${(x.log||[]).length?`<h4 class="sh">최근 기록</h4>${x.log.slice(0,5).map(l=>`<div class="row"><span class="grow">${md(l.at)}</span><span class="mute">${esc(l.by||'')}</span></div>`).join('')}`:''}`)},
+    S.prepLeft=null;
+    sheet(esc(x.name)+' 만듦',`<p style="margin:0 0 6px"><b>만들기 전에 남아 있던 양</b> <span class="mute">(알려 주면 다음 알림이 정확해져요)</span></p><div id="pl" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:14px">${[['0','없음'],['0.34','1/3'],['0.5','반'],['0.75','반 이상']].map(([v_,t])=>`<button class="btn sm" data-a="prepLeft" data-v="${v_}">${t}</button>`).join('')}</div><p style="font-size:18px">지금 <b>${hm(Date.now())}</b>에 만든 걸로 기록할까요?</p><div class="btns"><button class="big in" data-a="savePrep" data-now="1">네</button><button class="big" style="background:var(--bg);border:1px solid var(--line)" data-a="prepCustom">아니요<br><span style="font-size:13px;font-weight:500">시간 직접 넣기</span></button></div>${(x.log||[]).length?`<h4 class="sh">최근 기록</h4>${x.log.slice(0,5).map(l=>`<div class="row"><span class="grow">${md(l.at)}</span><span class="mute">${esc(l.by||'')}</span></div>`).join('')}`:''}`)},
+  prepLeft(b){S.prepLeft=Number(b.dataset.v);for(const e of document.querySelectorAll('#pl button'))e.classList.toggle('pri',e===b)},
   prepCustom(){const d=new Date();sheet('만든 시간 넣기',`<div class="two"><div><label for="pd">날짜</label><input class="f" id="pd" type="date" value="${dkey(d)}" max="${dkey(d)}"></div><div><label for="pt">시간</label><input class="f" id="pt" type="time" value="${p2(d.getHours())}:${p2(d.getMinutes())}"></div></div><div class="act"><button class="btn pri" data-a="savePrep">저장</button></div>`)},
   async savePrep(b){const x=S.preps.find(z=>z.id===S.sel);if(!x)return;let at=Date.now();
     if(!b.dataset.now){const d=v('pd'),t=v('pt');if(!d||!t){toast('날짜와 시간을 넣어 주세요');return}const [Y,M,D]=d.split('-').map(Number),[h,m]=t.split(':').map(Number);at=new Date(Y,M-1,D,h,m).getTime();if(at>Date.now()+60000){toast('앞으로의 시간은 안 돼요');return}}
-    const log=[{at,by:who()},...(x.log||[])].slice(0,20);if(await put('preps',x.id,{...stripId(x),made:at,by:who(),log})){close();toast(x.name+' '+hm(at)+' 기록했어요')}},
-  editPreps(){sheet('소스 · 육수 종류',`<p class="mute">한 줄에 하나씩: <b>이름</b> 또는 <b>이름, 경고 시간</b><br>예: 쌀국수 육수, 48 → 48시간 지나면 빨갛게 표시</p><textarea class="f" id="pp" style="min-height:200px"></textarea><div class="act"><button class="btn pri" data-a="savePreps">저장</button></div>`);
-    $('#pp').value=[...S.preps].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>x.name+(x.warn?', '+x.warn:'')).join('\n')},
+    const log=[{at,by:who(),...(S.prepLeft!=null?{left:S.prepLeft}:{})},...(x.log||[])].sort((a,b)=>b.at-a.at).slice(0,20);S.prepLeft=null;if(await put('preps',x.id,{...stripId(x),made:Math.max(at,x.made||0),by:at>=(x.made||0)?who():x.by,log})){close();toast(x.name+' '+hm(at)+' 기록했어요')}},
+  editPreps(){sheet('소스 · 육수 종류',`<p class="mute">한 줄에 하나씩: <b>이름, 경고 시간, 미리 알림 시간</b> (뒤 두 개는 빼도 돼요)<br>예: 쌀국수 육수, 48, 24 → 48시간 지나면 빨갛게, 다 떨어지기 하루(24시간) 먼저 만들기 알림<br>육수·양파절임은 안 적어도 24시간 먼저 알려요.</p><textarea class="f" id="pp" style="min-height:200px"></textarea><div class="act"><button class="btn pri" data-a="savePreps">저장</button></div>`);
+    $('#pp').value=[...S.preps].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>[x.name,x.warn||'',x.lead!=null&&x.lead!==''?x.lead:''].join(', ').replace(/(, )+$/,'')).join('\n')},
   async savePreps(){const lines=$('#pp').value.split('\n').map(l=>l.split(',').map(z=>z.trim())).filter(r=>r[0]);const keep=new Set();
-    for(const [i,[n,w]] of lines.entries()){const old=S.preps.find(x=>x.name===n);const id=old?old.id:uid();keep.add(id);
-      if(!await put('preps',id,{...(old?stripId(old):{}),name:n,warn:w&&!isNaN(Number(w))?Number(w):null,order:i}))return}
+    for(const [i,[n,w,ld]] of lines.entries()){const old=S.preps.find(x=>x.name===n);const id=old?old.id:uid();keep.add(id);
+      if(!await put('preps',id,{...(old?stripId(old):{}),name:n,warn:w&&!isNaN(Number(w))?Number(w):null,lead:ld!==undefined&&ld!==''&&!isNaN(Number(ld))?Number(ld):null,order:i}))return}
     for(const x of S.preps)if(!keep.has(x.id))await del('preps',x.id);close();toast('저장했어요')},
   report(){const r=S.reports.find(x=>x.date===S.today)||{};if(FB&&!S.admin&&S.repDone.find(x=>x.date===S.today))toast('오늘 보고가 이미 있어요. 다시 저장하면 덮어써요');
     sheet('오늘 마감 보고',`<div class="two"><div><label for="rc">카드 매출</label><input class="f" id="rc" type="number" inputmode="numeric" value="${esc(r.card??'')}"></div><div><label for="rh">현금 매출</label><input class="f" id="rh" type="number" inputmode="numeric" value="${esc(r.cash??'')}"></div><div><label for="rd">배달 매출</label><input class="f" id="rd" type="number" inputmode="numeric" value="${esc(r.deliv??'')}"></div><div><label for="ro">기타 매출</label><input class="f" id="ro" type="number" inputmode="numeric" value="${esc(r.etc??'')}"></div></div>
@@ -948,12 +995,16 @@ const A={
     for(const s of active())for(const x of shiftsOf(s.id,S.punches))rows.push([s.name,(x.i||x.o).day,x.i?hm(x.i.at):'',x.o?hm(x.o.at):'',x.i&&x.o?((x.o.at-x.i.at)/3600000).toFixed(2):'',wageOf(s,(x.i||x.o).day),x.i&&x.o?Math.round((x.o.at-x.i.at)/3600000*(Number(x.i.wage)||wageOf(s,x.i.day))):'']);
     copy(rows.map(r=>r.join('\t')).join('\n'),'복사했어요. 엑셀에 붙여넣으세요')},
   grp(b){S.grp=b.dataset.c;render()},
+  ordAll(b){S.ordAll=!!b.dataset.v;ls.set('vn-ordAll',S.ordAll);render()},
+  gOpen(b){S.gOpen[b.dataset.g]=!S.gOpen[b.dataset.g];render()},
+  copyVendor(b){const v_=b.dataset.v;const l=S.orders.filter(o=>o.grp!=='zz-hidden'&&need(o)&&vendorOf(o)===v_);if(!l.length)return;const d=new Date();
+    copy(`[비엣남 ${v_} 주문 ${d.getMonth()+1}/${d.getDate()}(${WK[d.getDay()]})]\n`+l.map(o=>{const x=effVal(o);const un=String(o.unit||'').replace(/\(.*\)/,'');const r=ordRec(o);return `- ${o.name}${r?' '+r:''}${x!==''?` (남은 ${x!==stockVal(o.id)?'약 ':''}${x}${un})`:' (부족)'}`}).join('\n'),v_+' 주문 목록을 복사했어요')},
   short(b){setPend(b.dataset.id,{s:!shortVal(b.dataset.id)});render()},
   editOrder(b){const o=S.orders.find(x=>x.id===b.dataset.id)||{grp:S.grp!=='전체'?S.grp:(grpList()[0]||{}).id};S.sel=o.id||null;
     sheet(o.id?'품목 수정':'품목 추가',`<label for="og">분류</label><select class="f" id="og">${grpList().map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>
-    ${form([['on','품목',o.name],['op','최소 재고 (이 수량 이하면 발주, 비우면 수량 기준 없음)',o.min??'','number'],['ou','단위',o.unit??'개'],['ot','기준 설명 (선택)',o.minText,'text','예: 6~8개, 재고 확인'],['oh','이 수량 미만이면 보고 (선택)',o.th??'','number'],['oo','순서',o.order??'','number']],'<button class="btn pri" data-a="saveOrder">저장</button>',o.id?'<button class="btn" data-a="delOrder">삭제</button>':'')}`);if(o.grp)$('#og').value=o.grp},
+    ${form([['on','품목',o.name],['op','최소 재고 (이 수량 이하면 발주, 비우면 수량 기준 없음)',o.min??'','number'],['ou','단위',o.unit??'개'],['ot','기준 설명 (선택)',o.minText,'text','예: 6~8개, 재고 확인'],['oh','이 수량 미만이면 보고 (선택)',o.th??'','number'],['oo','순서',o.order??'','number'],['ov','발주처 (비우면 분류 이름)',o.vendor||'','text','예: 쿠팡, 야채가게, 아시아푸드']],'<label style="display:flex;gap:8px;align-items:center;margin:10px 0"><input type="checkbox" id="opin" '+(o.pin?'checked':'')+'> ★ 자주 보는 품목으로 맨 위에 고정</label><button class="btn pri" data-a="saveOrder">저장</button>',o.id?'<button class="btn" data-a="delOrder">삭제</button>':'')}`);if(o.grp)$('#og').value=o.grp},
   async saveOrder(){const name=v('on');if(!name){toast('품목 이름을 넣어 주세요');return}const num=x=>x===''?null:Number(x);
-    if(await put('orders',S.sel||uid(),{grp:v('og'),name,min:num(v('op')),unit:v('ou'),minText:v('ot'),th:num(v('oh')),order:v('oo')===''?99:Number(v('oo'))}))close()},
+    const old=S.orders.find(x=>x.id===S.sel);if(await put('orders',S.sel||uid(),{...(old?stripId(old):{}),vendor:v('ov'),pin:$('#opin').checked,grp:v('og'),name,min:num(v('op')),unit:v('ou'),minText:v('ot'),th:num(v('oh')),order:v('oo')===''?99:Number(v('oo'))}))close()},
   async delOrder(){if(await del('orders',S.sel))close()},
   editGroup(b){const g=S.groups.find(x=>x.id===b.dataset.id)||{};S.sel=g.id||null;
     sheet(g.id?'분류 수정':'분류 추가',form([['gn','이름 (발주처)',g.name],['gt','설명 (언제 · 어떻게)',g.note],['go','순서',g.order??'','number']],'<button class="btn pri" data-a="saveGroup">저장</button>',g.id&&!itemsOf(g.id).length?'<button class="btn" data-a="delGroup">삭제</button>':''))},
