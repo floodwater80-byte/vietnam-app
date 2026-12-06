@@ -792,7 +792,9 @@ function ingOrd(n){const ak=Object.keys(ING_ALIAS).find(k=>String(n).replace(/\s
 function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).find(r=>/대량|배치/.test(r.name)&&(nrm(r.name).includes(key)||key.includes(nrm(r.name))));if(!r||seen.has(r.id))return null;seen.add(r.id);
   let cost=0,g=0,miss=0;for(const i of r.ing||[]){const c=ingCost(i,seen);const a=ingAmt(i);if(a&&/^(g|ml|cc)$/.test(String(a.u).toLowerCase()))g+=a.q;else if(a&&/^(kg|l)$/.test(String(a.u).toLowerCase()))g+=a.q*1000;if(c==null){if(a)miss++}else cost+=c}
   const L=String(r.name).match(/([\d.]+)\s*L/);const tot=L?Number(L[1])*1000:g;return tot?{per:cost/tot,miss}:null}
+function priceOf(n){const P=((S.estMeta||{})._prices||{}).items;if(!P)return null;if(P[n])return P[n];const k=nrm(n);for(const [m,v] of Object.entries(P))if(nrm(m)===k)return v;return null}
 function ingCost(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=String(a.u).toLowerCase();const g=/^(g|ml|cc)$/.test(u)?a.q:/^(kg|l)$/.test(u)?a.q*1000:null;
+  const xp=priceOf(i.n);if(xp&&Number(xp.per)>0){const pu=String(xp.u||'').toLowerCase();if(g!=null&&/^(g|ml)$/.test(pu))return xp.per*g;if(g==null&&!/^(g|ml)$/.test(pu))return xp.per*a.q}
   if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);return b&&g!=null?b.per*g:null}
   const o=ingOrd(i.n);if(!o)return null;const uc=unitCosts()[o.id];if(!uc)return null;if(g!=null){const sz=sizeOf(o);return sz?uc.per*g/sz:null}const cm=String(o.unit||'').match(/\(([\d.]+)\s*(미|개|알|마리|ea)\)/i)||String(o.name||'').match(/([\d.]+)\s*(개|미|알)\)/);return uc.per*a.q/(cm?Number(cm[1]):1)}
 function menuCosts(){const all=menuCosts0();return [...all.filter(m=>!m.miss.length).sort((a,b)=>b.rate-a.rate),...all.filter(m=>m.miss.length).sort((a,b)=>a.miss.length-b.miss.length)]}
@@ -811,7 +813,7 @@ function reportCard(){if(!S.mgr||!isAdm())return '';const d=new Date();const day
   <div class="sum"><div><span>매출 (마감 보고 ${nRep}일)</span><b>${won(sales)}</b></div><div><span>식자재 구매</span><b>${won(food)}</b></div><div><span>구매 원가율</span><b style="${sales&&food/sales>.4?'color:var(--red)':''}">${sales?pct(food/sales):'–'}</b></div></div>
   ${used.length?`<h4 class="sh">많이 쓴 재료 (판매 기준)</h4>${used.map(x=>{const D_=estShow(x.it,x.q);return `<div class="row" style="padding:6px 0"><span class="grow">${esc(x.it.name)}</span><b>${D_.n}${esc(D_.u)}</b></div>`}).join('')}`:''}
   ${errs.length?`<h4 class="sh">계산이 많이 틀린 품목 (실사와 차이)</h4>${errs.map(x=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(x.it.name)}</span><b style="color:#b45309">${pct(x.e)}</b></div>`).join('')}`:''}
-  ${mc.length?`<h4 class="sh">메뉴별 원가율 <span class="mute" style="font-weight:400">(가계부 최근 단가 기준${prev?' · 지난주 대비':''})</span></h4>${mc.map(m=>{const pv=prev&&prev.menu?prev.menu[m.name]:null;const df=pv!=null?m.rate-pv:null;
+  ${mc.length?`<h4 class="sh">메뉴별 원가율 <span class="mute" style="font-weight:400">(${((S.estMeta||{})._prices)?'엑셀 재료 단가, 없으면 가계부 최근 단가':'가계부 최근 단가'} 기준${prev?' · 지난주 대비':''})</span></h4>${mc.map(m=>{const pv=prev&&prev.menu?prev.menu[m.name]:null;const df=pv!=null?m.rate-pv:null;
     return `<div class="row" style="padding:6px 0;align-items:flex-start"><span class="grow">${esc(m.name)}<br><span class="mute" style="font-size:12px">${m.miss.length?'아는 재료만 ':''}원가 ${won(m.cost)} / ${won(m.price)}${m.miss.length?'':' · 마진 '+won(m.price-m.cost)}${m.miss.length?` · <span style="color:#b45309">단가 없음 ${m.miss.length}: ${esc(m.miss.slice(0,4).join(', '))}${m.miss.length>4?' 등':''}</span>`:''}</span></span><b style="${m.miss.length?'color:var(--sub);font-weight:400':m.rate>=.4?'color:var(--red)':''}">${m.miss.length?'일부만 ':''}${pct(m.rate)}${df!=null&&Math.abs(df)>=.01?`<br><span style="font-size:12px;color:${df>0?'var(--red)':'var(--grn)'}">${df>0?'▲':'▼'}${Math.round(Math.abs(df)*100)}%p</span>`:''}</b></div>`}).join('')}`:S.recipes.length?'':'<p class="mute">메뉴 원가는 레시피가 보이는 사장님 화면에서 계산돼요.</p>'}</div>`}
 function ledger(){
   const [y,m]=S.month.split('-').map(Number);const L_=[...S.ledger].sort((a,b)=>String(b.date).localeCompare(a.date)||(b.at||0)-(a.at||0));
@@ -1205,6 +1207,7 @@ function nextQueued(){const x=S.queue&&S.queue.shift();if(!x)return;const dup=S.
   if(S.queue.length){const b=document.createElement('button');b.className='btn';b.dataset.a='skipQueued';b.textContent='이 건 건너뛰기';$('#sheet .act:last-child').append(b)}}
 async function importData(f){let data,raw='';try{raw=String(await f.text());data=JSON.parse(raw)}catch(e){toast('내용을 읽지 못했어요 ('+raw.length+'자). 복사가 끝까지 안 됐을 수 있어요');return}
   sheet('데이터 가져오는 중','<div class="empty" id="impP">시작…</div>');let n=0;const errs=[];const skip=[];
+  if(data.prices&&typeof data.prices==='object'){if(await put('est','_prices',{at:Date.now(),note:data.note||'',items:data.prices}))n+=Object.keys(data.prices).length;else errs.push('재료 단가 저장 실패 (관리자 로그인 필요)')}
   if(Array.isArray(data.shifts)){const nm=x=>String(x||'').replace(/\s/g,'');
     for(const r of data.shifts){const s=S.staff.find(x=>nm(x.name)===nm(r.name))||S.staff.find(x=>nm(x.name).includes(nm(r.name))||nm(r.name).includes(nm(x.name)));
       if(!s){errs.push(r.name+' · 직원을 찾지 못했어요');continue}
