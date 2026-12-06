@@ -328,6 +328,10 @@ async function migrateUnits3(){if(!S.stockReady||!S.orders.length||!S.cfgReady){
 async function migrateUnits4(){if(!S.orders.length||!S.cfgReady){if((S.u4try=(S.u4try||0)+1)<20)setTimeout(()=>migrateUnits4().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV4>=1)return;
   for(const [id,f,t] of [['i031','통','파우치(2kg)'],['i036','병','병(500ml)']]){const x=S.orders.find(z=>z.id===id);if(x&&String(x.unit||'')===f)await put('orders',id,{...stripId(x),unit:t})}
   await putCfg({unitsV4:1})}
+/* 12/6 원하: S&B 카레 2kg, 고추맛기름 1.8L, 핵산 1kg, 통후추 1kg */
+async function migrateUnits5(){if(!S.orders.length||!S.cfgReady){if((S.u5try=(S.u5try||0)+1)<20)setTimeout(()=>migrateUnits5().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV5>=1)return;
+  for(const [id,t] of [['i016','통(2kg)'],['i011','통(1.8L)'],['i021','봉(1kg)'],['i037','통(1kg)'],['i038','봉(1kg)'],['i031','파우치(2kg)'],['i036','병(500ml)']]){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:t})}
+  await putCfg({unitsV5:1})}
 async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){setTimeout(()=>migrateUnits().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV>=1||S.unitBusy)return;S.unitBusy=true;const conv={};
   for(const [id,[from,to,mult]] of Object.entries(UNIT_FIX)){const o=S.orders.find(x=>x.id===id);if(!o||String(o.unit||'개')!==from)continue;
     const body={...stripId(o),unit:to};if(mult!==1&&o.min!=null)body.min=Math.round(o.min*mult);if(mult!==1&&o.th!=null)body.th=Math.round(o.th*mult);
@@ -335,7 +339,7 @@ async function migrateUnits(){if(!S.stockReady||!S.orders.length||!S.cfgReady){s
   if(Object.keys(conv).length){const c={...(S.stockDoc.c||{})};let ch=false;for(const [id,m] of Object.entries(conv))if(c[id]!==undefined&&c[id]!==''){c[id]=String(Math.round(Number(c[id])*m*10)/10);ch=true}
     if(ch)await put('stock',S.today,{...S.stockDoc,c,by:'단위 변경',at:Date.now()})}
   await putCfg({unitsV:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -444,7 +448,7 @@ function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est|
   else{if(m){const n=m[1].match(/([\d.]+)\s*(개|미|알|마리)/);per=n?Number(n[1]):null}if(per==null&&!m)per=1}
   return per?{it,per}:null}
 /* 가계부 품목 줄 → 재고표 품목 (이름이 같거나, 한 품목만 겹칠 때) */
-function ledOrd(n){n=String(n||'').replace(/\s/g,'');if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
+function ledOrd(n){const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
   const ex=S.orders.filter(o=>nm(o)===n);if(ex.length===1)return ex[0];const c=S.orders.filter(o=>{const a=nm(o);return a.length>=2&&(n.includes(a)||a.includes(n))});if(c.length===1)return c[0];if(c.length>1)return null;
   const h=n.replace(/\(.*?\)/g,'').replace(/[^가-힣]/g,'');let best=0,hit=[];for(const o of S.orders){const a=nm(o).replace(/[^가-힣]/g,'');if(a.length<2)continue;const l=lcs(h,a);if(l<2||l/a.length<.6)continue;if(l>best){best=l;hit=[o]}else if(l===best)hit.push(o)}return hit.length===1?hit[0]:null}
 function lcs(a,b){let m=0;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){let k=0;while(a[i+k]&&a[i+k]===b[j+k])k++;if(k>m)m=k}return m}
@@ -582,6 +586,8 @@ function estParse(q,it){const s=String(q||'').replace(/,/g,'');let m;
 /* ---------- 소스·육수 ‘만듦’ = 그 레시피 재료를 재고에서 바로 빼기 ----------
    레시피(관리자만 봄)에서 1배치 재료를 읽어 재고표 품목(용량은 단위·이름 괄호에서) 또는 예상 재고 품목에 맞춰요.
    여기에 걸린 예상 재고 품목은 판매 쪽에서 빼지 않아요(중복 차감 없음). */
+/* 레시피 재료 이름이 재고표 이름과 많이 다른 것 */
+const ING_ALIAS={'스파이시카레':'i016','카레가루매운맛':'i029','발효조미료':'i021','피쉬소스':'i027','노추':'i036','알후추':'i037','통후추':'i037','고추맛기름':'i011','굴소스':'i031','쇠고기다시다':'i033','소고기다시다':'i033','돼지가루':'i017','로띠무':'i017','비엣타이':'i025','아워홈':'i012','화유':'i015'};
 const nrm=x=>String(x||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
 function prepRecipe(x){const p=nrm(x.name);const c=(S.recipes||[]).filter(r=>{const n=nrm(r.name);return p.length>=2&&(n.includes(p)||p.includes(n)||n.includes(p.replace(/소스|육수|반죽/g,'')+(p.includes('육수')?'육수':'')))});
   return c.sort((a,b)=>(/대량|배치/.test(b.name)?1:0)-(/대량|배치/.test(a.name)?1:0)||nrm(a.name).length-nrm(b.name).length)[0]||null}
@@ -590,10 +596,10 @@ function ingAmt(i){const q=Number(i.q);if(!q)return null;const u=String(i.u||'')
 let pmK=null,pmV=null;
 function prepUses(){const k=[S.recipes,S.preps,S.orders,S.est];if(pmK&&k.every((v,i)=>v===pmK[i]))return pmV;pmK=k;const out={},miss={},est=new Set();
   for(const x of S.preps){const r=prepRecipe(x);if(!r)continue;const l=out[x.id]=[];miss[x.id]=[];
-    for(const i of r.ing||[]){const a=ingAmt(i);if(!a)continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;
+    for(const i of r.ing||[]){const a=ingAmt(i);if(!a)continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;if(g!=null&&g<=2)continue;
       const it=(S.est||[]).find(e=>(e.match||[]).filter(Boolean).some(kw=>String(i.n).includes(kw)));
       if(it){let q=null;if(it.unit==='kg'&&g!=null)q=g/1000;else if(it.unit!=='kg'&&it.ml&&g!=null)q=g/it.ml;else if(it.unit!=='kg'&&!/^(g|ml|kg|l|cc)$/.test(a.u))q=a.q;if(q!=null){l.push({e:it.id,q});est.add(it.id);continue}}
-      const o=ledOrd(i.n);if(o){const sz=sizeOf(o);if(g!=null&&sz){l.push({o:o.id,q:g/sz});continue}if(g==null&&!/^(g|ml)$/.test(a.u)){l.push({o:o.id,q:a.q});continue}}
+      const ak=Object.keys(ING_ALIAS).find(k=>String(i.n).replace(/\s/g,'').includes(k));const o=(ak&&S.orders.find(z=>z.id===ING_ALIAS[ak]))||ledOrd(i.n);if(o){const sz=sizeOf(o);if(g!=null&&sz){l.push({o:o.id,q:g/sz});continue}if(g==null&&!/^(g|ml)$/.test(a.u)){l.push({o:o.id,q:a.q});continue}}
       miss[x.id].push(i.n)}}
   pmV={out,miss,est};return pmV}
 /* T 이후 만듦 기록으로 빠진 양 (재고표 품목 o 또는 예상 재고 품목 e) */
