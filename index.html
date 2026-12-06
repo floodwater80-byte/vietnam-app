@@ -510,7 +510,7 @@ function home(){
   else clock=`<div class="btns"><button class="big in" data-a="clock" data-t="in">출근</button><button class="big out" data-a="clock" data-t="out">퇴근</button></div>
     ${S.staff.length?'<button class="ghost" data-a="whoami" style="margin-top:6px">내 폰이에요 · 나로 지정하기</button>':''}`;
   const now=Date.now();const dl=canDl()?todayDl():[];const soon=dl.filter(x=>!x.done&&now>=x.at-3600000&&now<x.at);
-  return `${silsaAlarm()}${soon.map(x=>`<div class="alarm"><b>⏰ ${esc(x.n)} 마감 ${Math.max(1,Math.ceil((x.at-now)/60000))}분 전</b><span>${hm(x.at)}까지</span><button class="btn sm" data-a="dlDone" data-k="${esc(x.n+'@'+x.t)}">발주 완료</button></div>`).join('')}
+  return `${salesAlarm()}${silsaAlarm()}${soon.map(x=>`<div class="alarm"><b>⏰ ${esc(x.n)} 마감 ${Math.max(1,Math.ceil((x.at-now)/60000))}분 전</b><span>${hm(x.at)}까지</span><button class="btn sm" data-a="dlDone" data-k="${esc(x.n+'@'+x.t)}">발주 완료</button></div>`).join('')}
   <section class="clock"><div class="today">오늘 ${d.getMonth()+1}/${d.getDate()}(${WK[d.getDay()]})</div>
   <div class="now" id="now">${hm(Date.now()).replace(/오전 |오후 /,'')}<span style="font-size:.4em;letter-spacing:0;margin-left:6px">${d.getHours()<12?'오전':'오후'}</span></div>
   ${clock}
@@ -593,9 +593,9 @@ function estParse(q,it){const s=String(q||'').replace(/,/g,'');let m;
 /* 레시피 재료 이름이 재고표 이름과 많이 다른 것 */
 const ING_ALIAS={'스파이시카레':'i016','카레가루매운맛':'i029','발효조미료':'i021','피쉬소스':'i027','노추':'i036','알후추':'i037','통후추':'i037','고추맛기름':'i011','굴소스':'i031','쇠고기다시다':'i033','소고기다시다':'i033','돼지가루':'i017','로띠무':'i017','비엣타이':'i025','아워홈':'i012','화유':'i015'};
 const nrm=x=>String(x||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
-function prepRecipe(x){const p=nrm(x.name);const c=(S.recipes||[]).filter(r=>{const n=nrm(r.name);return p.length>=2&&(n.includes(p)||p.includes(n)||n.includes(p.replace(/소스|육수|반죽/g,'')+(p.includes('육수')?'육수':'')))});
+function prepRecipe(x){const p=nrm(x.name);const c=(S.recipes||[]).filter(r=>{const n=nrm(r.name);return p.length>=2&&(n.includes(p)||p.includes(n)||(/대량|배치/.test(r.name)&&n.includes(p.replace(/소스|육수|반죽/g,'')+(p.includes('육수')?'육수':''))))});
   return c.sort((a,b)=>(/대량|배치/.test(b.name)?1:0)-(/대량|배치/.test(a.name)?1:0)||nrm(a.name).length-nrm(b.name).length)[0]||null}
-function sizeOf(o){const t=String(o.unit||'')+' '+String(o.name||'');const m=t.match(/([\d,.]+)\s*(kg|g|ml|l)(?![a-z])/i);if(!m)return null;const n=Number(m[1].replace(/,/g,''));const u=m[2].toLowerCase();return u==='kg'||u==='l'?n*1000:n}
+function sizeOf(o){const uu=String(o.unit||'').trim().toLowerCase();if(uu==='kg'||uu==='l')return 1000;if(uu==='g'||uu==='ml')return 1;const t=String(o.unit||'')+' '+String(o.name||'');const m=t.match(/([\d,.]+)\s*(kg|g|ml|l)(?![a-z])/i);if(!m)return null;const n=Number(m[1].replace(/,/g,''));const u=m[2].toLowerCase();return u==='kg'||u==='l'?n*1000:n}
 function ingAmt(i){const q=Number(i.q);if(!q)return null;const u=String(i.u||'').toLowerCase();return {q,u}}
 let pmK=null,pmV=null;
 function prepUses(){const k=[S.recipes,S.preps,S.orders,S.est];if(pmK&&k.every((v,i)=>v===pmK[i]))return pmV;pmK=k;const out={},miss={},est=new Set();
@@ -734,9 +734,19 @@ function estCard(){if(!S.mgr||!isAdm())return '';const its=[...S.est].sort((a,b)
   <div class="act"><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer">판매 캡처 올리기<input type="file" id="shotFile" accept="image/*" multiple hidden></label><button class="btn sm" data-a="salesManual">직접 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
 const EST_MAP={d01:'ed01',d02:'ed02',d03:'ed03',d04:'ed04',d05:'ed05',d06:'ed06',d07:'ed07',d08:'ed08',d09:'ed09',d10:'ed10',i042:'e09',i054:'e10',i055:'e11',i056:'e12',i057:'e13',i062:'e15',i064:'e14',i070:'e17',i071:'e18',i084:'e01',i085:'e05',i087:'e03',i088:'e04',i089:'e07',i090:'e06',i102:'e02',i020:'e08',i028:'e16',i114:'e19'};
 function estDays(o){if(!S.est||!S.est.length)return '';const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it||!it.base)return '';const c=estCalc(it);if(!c||c.daysLeft==null)return '';const d=Math.max(0,c.daysLeft);const need=needDays(it);return ` <span class="mute" style="font-size:11px;font-weight:400;${d<need?'color:#b45309':''}">약 ${d<10?d.toFixed(1):Math.round(d)}일치</span>`}
-function silsaDue(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return [];return [...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).filter(it=>!it.base||Date.now()-(it.base.at||0)>=7*864e5)}
-function silsaAlarm(){const d=silsaDue();if(!d.length)return '';return `<div class="alarm" style="flex-wrap:wrap"><b>📋 주간 실사 ${d.length}개</b><span>마지막 실사가 7일 넘었어요. 남은 양을 세어 넣어 주세요.</span><div style="display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px">${d.map(it=>`<button class="btn sm" data-a="estCount" data-id="${esc(it.id)}">${esc(it.name)}</button>`).join('')}</div></div>`}
-function order(){return silsaAlarm()+vendorCard()+estCard()+orderBase()}
+/* 주간 실사: 정한 요일(기본 월)에, 계산이 많이 틀렸던 품목·처음 품목·3주 넘게 안 센 품목만 */
+const silsaDay=()=>Number.isInteger((S.cfg||{}).silsaDay)?S.cfg.silsaDay:1;
+function estErr(it){const h=(it.hist||[]).filter(x=>x.est!=null&&x.qty!=null).slice(0,2);if(!h.length)return null;return h.reduce((a,x)=>a+Math.abs(x.est-x.qty)/Math.max(Number(x.used)||0,Number(x.qty)||0,.001),0)/h.length}
+function silsaPlan(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return {due:[],skip:[]};const d=new Date();const back=(d.getDay()-silsaDay()+7)%7;
+  const start=new Date(d.getFullYear(),d.getMonth(),d.getDate()-back).getTime();const its=[...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).filter(it=>!it.base||(it.base.at||0)<start);
+  const due=[],skip=[];for(const it of its){const e=estErr(it);if(!it.base||e==null||e>=.2||Date.now()-(it.base.at||0)>=21*864e5)due.push(it);else skip.push(it)}return {due,skip}}
+function silsaDue(){return silsaPlan().due}
+function silsaAlarm(){const P=silsaPlan();const d=P.due;if(!d.length)return '';return `<div class="alarm" style="flex-wrap:wrap"><b>📋 주간 실사 ${d.length}개 <span style="font-weight:400">(매주 ${WK[silsaDay()]}요일)</span></b><span>계산이 많이 틀렸거나 오래 안 센 품목만 세면 돼요.${P.skip.length?` 나머지 ${P.skip.length}개는 계산이 잘 맞아서 이번 주는 건너뛰어요.`:''} <button class="ghost" data-a="silsaDayPick">요일 바꾸기</button></span><div style="display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px">${d.map(it=>`<button class="btn sm" data-a="estCount" data-id="${esc(it.id)}">${esc(it.name)}</button>`).join('')}</div></div>`}
+/* 판매 캡처 안 올린 날 알림 (관리자): 어제부터 거꾸로 3일 */
+function salesMissing(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return [];const up=new Set(Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7)));const out=[];const d=new Date();
+  for(let i=1;i<=3;i++){const k=dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-i));if(k<'2026-12-06')break;if(!up.has(k))out.push(k)}return out.reverse()}
+function salesAlarm(){const m=salesMissing();if(!m.length)return '';return `<div class="alarm" style="flex-wrap:wrap"><b>📸 판매 캡처 안 올린 날</b><span>${m.map(k=>Number(k.slice(5,7))+'/'+Number(k.slice(8))+'('+WK[new Date(k+'T00:00').getDay()]+')').join(', ')} · 토스포스 판매 순위 캡처를 올려야 재고 계산이 정확해요.</span><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer;margin-top:6px">캡처 올리기<input type="file" id="shotFile2" accept="image/*" multiple hidden></label></div>`}
+function order(){return salesAlarm()+silsaAlarm()+vendorCard()+estCard()+orderBase()}
 /* 발주처: 품목에 따로 적은 곳, 없으면 분류 이름에서 */
 function vendorOf(o){if(o.vendor)return o.vendor;const g=S.groups.find(x=>x.id===o.grp);const n=String((g||{}).name||'기타');
   if(/쿠팡/.test(n))return '쿠팡';if(/^야채/.test(n))return '야채가게';if(/고기/.test(n))return '고기 (다민푸드 등)';if(/음료|주류/.test(n))return '음료 · 주류';return n}
@@ -744,8 +754,8 @@ function vendorDl(v){const k=String(v).replace(/\s|\(.*?\)/g,'').slice(0,3);if(k
 function ordRec(o){const L=ordEst(o);if(!L)return '';const c=estCalc(L.it);const r=c&&recOrder(L.it,c);return r?r.n+r.u:''}
 function vendorCard(){const nd=S.orders.filter(o=>o.grp!=='zz-hidden'&&need(o));if(!nd.length)return '';const by={};for(const o of nd)(by[vendorOf(o)]=by[vendorOf(o)]||[]).push(o);
   const now=Date.now();const vs=Object.keys(by).map(v=>({v,dl:vendorDl(v),l:by[v]})).sort((a,b)=>{const k=x=>!x.dl?2e13:x.dl.done||x.dl.at<now?3e13+x.dl.at:x.dl.at;return k(a)-k(b)||b.l.length-a.l.length});
-  return `<div class="card"><h2>오늘 주문할 곳 <span class="cnt">${nd.length}개 품목 · ${vs.length}곳</span></h2>${vs.map(x=>{const d=x.dl;const left=d&&!d.done&&d.at>now?Math.round((d.at-now)/6e4):null;
-    return `<div class="row" style="align-items:flex-start"><span class="grow"><b>${esc(x.v)}</b> ${d?`<span class="ttag" style="${left!=null&&left<=90?'background:var(--red);color:#fff':'background:var(--line);color:var(--sub)'}">${d.done?'주문 완료':left!=null?hm(d.at)+' 마감'+(left<=90?' · '+left+'분 남음':''):'마감 지남'}</span>`:''}<br><span class="mute">${x.l.map(o=>{const r=ordRec(o);return esc(o.name)+(r?' '+r:'')}).join(' · ')}</span></span><button class="btn sm" data-a="copyVendor" data-v="${esc(x.v)}">복사</button></div>`}).join('')}</div>`}
+  return `<div class="card"><h2>오늘 주문할 곳 <span class="cnt">${nd.length}개 품목 · ${vs.length}곳</span></h2><p class="mute" style="margin:0 0 4px">‘보내기’를 누르면 카톡·문자로 바로 보낼 수 있어요(안 되는 폰은 복사돼요).</p>${vs.map(x=>{const d=x.dl;const left=d&&!d.done&&d.at>now?Math.round((d.at-now)/6e4):null;
+    return `<div class="row" style="align-items:flex-start"><span class="grow"><b>${esc(x.v)}</b> ${d?`<span class="ttag" style="${left!=null&&left<=90?'background:var(--red);color:#fff':'background:var(--line);color:var(--sub)'}">${d.done?'주문 완료':left!=null?hm(d.at)+' 마감'+(left<=90?' · '+left+'분 남음':''):'마감 지남'}</span>`:''}<br><span class="mute">${x.l.map(o=>{const r=ordRec(o);return esc(o.name)+(r?' '+r:'')}).join(' · ')}</span></span><button class="btn sm" data-a="copyVendor" data-v="${esc(x.v)}">보내기</button></div>`}).join('')}</div>`}
 function orderBase(){
   const q=S.q.trim();const gs=grpList();const shortN=S.orders.filter(need).length;const repN=S.orders.filter(report).length;
   const shown=gs.filter(g=>S.grp==='전체'||g.id===S.grp);const sd=S.stockDoc;const all=S.ordAll||!!q;const pins=S.orders.filter(o=>o.pin&&(!q||o.name.includes(q)));
@@ -766,6 +776,37 @@ function orderBase(){
   <p class="mute" style="margin:4px 2px 0">왼쪽 칸은 최소 재고, 오른쪽 칸은 지금 남은 수량이에요. 남은 수량이 최소 이하면 빨간 ‘발주’로 바뀌어요.${S.mgr?' 흐린 ≈숫자는 마지막 실사에서 그 뒤 판매·사용량을 깎고 입고를 더한 자동 예상값이에요. 직접 세서 넣으면 그 숫자로 다시 시작하고 계산이 보정돼요.':''}${sd.by?` 마지막 입력: ${esc(sd.by)} ${sd.at?(S.stockFrom?Number(S.stockFrom.slice(5,7))+'/'+Number(S.stockFrom.slice(8))+' ':'')+hm(sd.at):''}`:''}</p>
   ${S.mgr?'<div class="act"><button class="btn pri" data-a="editOrder">+ 품목 추가</button><button class="btn" data-a="editGroup">+ 분류 추가</button><button class="btn" data-a="bulk">엑셀에서 붙여넣기</button></div>':''}
   ${S.orders.length?`<div class="act sticky"><button class="btn pri" data-a="copyOrder" style="flex:1;min-height:52px">발주 목록 복사 (${shortN})</button><button class="btn" data-a="copyReport" style="flex:1;min-height:52px">재고 보고 복사${repN?' ('+repN+')':''}</button></div>`:''}`}
+/* ---------- 주간 리포트 · 메뉴 원가 ----------
+   재료 단가 = 가계부 품목 줄의 최근 금액 ÷ 수량(재고표 단위) ÷ 1개 용량. 자체제조 소스·육수는 배치 재료비 ÷ 배치 양. */
+let ucK=null,ucV=null;
+function unitCosts(){const k=[S.estLed,S.orders];if(ucK&&ucK[0]===k[0]&&ucK[1]===k[1])return ucV;ucK=k;const m={};
+  for(const x of [...(S.estLed||[])].sort((a,b)=>String(a.date).localeCompare(b.date)))for(const i of x.items||[]){const amt=Number(i.amt)||0;if(amt<=0)continue;const o=ledOrd(i.n);if(!o)continue;const q=ordQty(o,i.q);if(!(q>0))continue;m[o.id]={per:amt/q,date:x.date}}
+  ucV=m;return m}
+function ingOrd(n){const ak=Object.keys(ING_ALIAS).find(k=>String(n).replace(/\s/g,'').includes(k));return (ak&&S.orders.find(z=>z.id===ING_ALIAS[ak]))||ledOrd(n)}
+function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).find(r=>/대량|배치/.test(r.name)&&(nrm(r.name).includes(key)||key.includes(nrm(r.name))));if(!r||seen.has(r.id))return null;seen.add(r.id);
+  let cost=0,g=0,miss=0;for(const i of r.ing||[]){const c=ingCost(i,seen);const a=ingAmt(i);if(a&&/^(g|ml|cc)$/.test(String(a.u).toLowerCase()))g+=a.q;else if(a&&/^(kg|l)$/.test(String(a.u).toLowerCase()))g+=a.q*1000;if(c==null){if(a)miss++}else cost+=c}
+  const L=String(r.name).match(/([\d.]+)\s*L/);const tot=L?Number(L[1])*1000:g;return tot?{per:cost/tot,miss}:null}
+function ingCost(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=String(a.u).toLowerCase();const g=/^(g|ml|cc)$/.test(u)?a.q:/^(kg|l)$/.test(u)?a.q*1000:null;
+  if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);return b&&g!=null?b.per*g:null}
+  const o=ingOrd(i.n);if(!o)return null;const uc=unitCosts()[o.id];if(!uc)return null;if(g!=null){const sz=sizeOf(o);return sz?uc.per*g/sz:null}const cm=String(o.unit||'').match(/\(([\d.]+)\s*(미|개|알|마리|ea)\)/i)||String(o.name||'').match(/([\d.]+)\s*(개|미|알)\)/);return uc.per*a.q/(cm?Number(cm[1]):1)}
+function menuCosts(){const all=menuCosts0();return [...all.filter(m=>!m.miss.length).sort((a,b)=>b.rate-a.rate),...all.filter(m=>m.miss.length).sort((a,b)=>a.miss.length-b.miss.length)]}
+function menuCosts0(){return (S.recipes||[]).filter(r=>!/대량|배치/.test(r.name)&&Number(String(r.price||'').replace(/[^\d]/g,''))>0&&(r.ing||[]).length).map(r=>{const price=Number(String(r.price).replace(/[^\d]/g,''));let cost=0,miss=[];
+  for(const i of r.ing){const c=ingCost(i);if(c==null)miss.push(String(i.n).replace(/\(.*?\)/g,''));else cost+=c}return {id:r.id,name:r.name,price,cost:Math.round(cost),rate:cost/price,miss}})}
+function weekKey(){const d=new Date();const b=(d.getDay()+6)%7;return dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-b))}
+function reportCard(){if(!S.mgr||!isAdm())return '';const d=new Date();const days=[...Array(7)].map((_,i)=>dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-7+i)));const D=new Set(days);
+  const sales=S.reports.filter(x=>D.has(x.date)).reduce((a,x)=>a+(Number(x.total)||0),0);const nRep=S.reports.filter(x=>D.has(x.date)).length;
+  const food=(S.estLed||[]).filter(x=>D.has(x.date)&&(x.cat||'')==='식자재').reduce((a,x)=>a+(Number(x.total)||0),0);
+  const U=useByDay();const used=(S.est||[]).map(it=>{let q=0;for(const k of days)q+=((U[k]||{})[it.id]||0)*(Number(it.factor)||1);return {it,q}}).filter(x=>x.q>0).sort((a,b)=>b.q/((Number(b.it.perDay)||1))-a.q/((Number(a.it.perDay)||1))).slice(0,5);
+  const errs=(S.est||[]).map(it=>({it,e:estErr(it)})).filter(x=>x.e!=null&&x.e>=.2).sort((a,b)=>b.e-a.e).slice(0,5);
+  const mc=menuCosts();const prev=(S.estMeta||{})['_wk_'+dkey(new Date(new Date(weekKey()+'T00:00').getTime()-7*864e5))];
+  if(mc.length&&FB&&isOwner()&&!(S.estMeta||{})['_wk_'+weekKey()]&&!S.wkSaved){S.wkSaved=true;put('est','_wk_'+weekKey(),{at:Date.now(),menu:Object.fromEntries(mc.filter(m=>!m.miss.length).map(m=>[m.name,Math.round(m.rate*1000)/1000]))}).catch(()=>{})}
+  const pct=x=>Math.round(x*100)+'%';
+  return `<div class="card"><h2>주간 리포트 <span class="cnt">${Number(days[0].slice(5,7))}/${Number(days[0].slice(8))}~${Number(days[6].slice(5,7))}/${Number(days[6].slice(8))}</span></h2>
+  <div class="sum"><div><span>매출 (마감 보고 ${nRep}일)</span><b>${won(sales)}</b></div><div><span>식자재 구매</span><b>${won(food)}</b></div><div><span>구매 원가율</span><b style="${sales&&food/sales>.4?'color:var(--red)':''}">${sales?pct(food/sales):'–'}</b></div></div>
+  ${used.length?`<h4 class="sh">많이 쓴 재료 (판매 기준)</h4>${used.map(x=>{const D_=estShow(x.it,x.q);return `<div class="row" style="padding:6px 0"><span class="grow">${esc(x.it.name)}</span><b>${D_.n}${esc(D_.u)}</b></div>`}).join('')}`:''}
+  ${errs.length?`<h4 class="sh">계산이 많이 틀린 품목 (실사와 차이)</h4>${errs.map(x=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(x.it.name)}</span><b style="color:#b45309">${pct(x.e)}</b></div>`).join('')}`:''}
+  ${mc.length?`<h4 class="sh">메뉴별 원가율 <span class="mute" style="font-weight:400">(가계부 최근 단가 기준${prev?' · 지난주 대비':''})</span></h4>${mc.map(m=>{const pv=prev&&prev.menu?prev.menu[m.name]:null;const df=pv!=null?m.rate-pv:null;
+    return `<div class="row" style="padding:6px 0;align-items:flex-start"><span class="grow">${esc(m.name)}<br><span class="mute" style="font-size:12px">${m.miss.length?'아는 재료만 ':''}원가 ${won(m.cost)} / ${won(m.price)}${m.miss.length?'':' · 마진 '+won(m.price-m.cost)}${m.miss.length?` · <span style="color:#b45309">단가 없음 ${m.miss.length}: ${esc(m.miss.slice(0,4).join(', '))}${m.miss.length>4?' 등':''}</span>`:''}</span></span><b style="${m.miss.length?'color:var(--sub);font-weight:400':m.rate>=.4?'color:var(--red)':''}">${m.miss.length?'일부만 ':''}${pct(m.rate)}${df!=null&&Math.abs(df)>=.01?`<br><span style="font-size:12px;color:${df>0?'var(--red)':'var(--grn)'}">${df>0?'▲':'▼'}${Math.round(Math.abs(df)*100)}%p</span>`:''}</b></div>`}).join('')}`:S.recipes.length?'':'<p class="mute">메뉴 원가는 레시피가 보이는 사장님 화면에서 계산돼요.</p>'}</div>`}
 function ledger(){
   const [y,m]=S.month.split('-').map(Number);const L_=[...S.ledger].sort((a,b)=>String(b.date).localeCompare(a.date)||(b.at||0)-(a.at||0));
   const tot=L_.reduce((a,x)=>a+(Number(x.total)||0),0);const byC={};for(const x of L_)byC[x.cat||'기타']=(byC[x.cat||'기타']||0)+(Number(x.total)||0);
@@ -774,6 +815,7 @@ function ledger(){
   const bars=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<div class="bar"><span>${esc(k)}</span><i style="width:${Math.max(2,v/mx*100)}%"></i><b>${won(v)}</b></div>`).join('');
   return `<div class="mhead"><button class="sq" data-a="mon" data-d="-1" aria-label="이전 달">‹</button><b>${y}.${p2(m)}</b><button class="sq" data-a="mon" data-d="1" aria-label="다음 달">›</button></div>
   ${(()=>{const sales=S.reports.reduce((a,x)=>a+(Number(x.total)||0),0);return `<div class="sum"><div><span>이 달 매출 (마감 보고)</span><b>${won(sales)}</b></div><div><span>이 달 지출</span><b>${won(tot)}</b></div><div><span>남은 돈 (인건비 제외)</span><b style="${sales-tot<0?'color:var(--red)':''}">${won(sales-tot)}</b></div></div>`})()}
+  ${reportCard()}
   <div class="act"><label class="btn pri" style="display:flex;align-items:center;cursor:pointer;flex:1;justify-content:center;min-height:52px">${AI?'사진으로 추가 (자동 읽기)':FB?'영수증 사진은 Claude 대화방에 보내 주세요':'사진 자동 읽기는 Claude 앱에서만 돼요'}<input type="file" id="lgFile" accept="image/*" multiple hidden ${AI?'':'disabled'}></label><button class="btn" data-a="editLedger" style="min-height:52px">+ 직접 입력</button></div>
   <p class="mute" style="margin:0 2px">네이버·쿠팡 결제 캡처, 거래명세서 사진을 여러 장 한 번에 올리면 날짜·거래처·금액을 읽어서 확인 화면에 띄워 줘요. 확인 후 저장돼요.</p>
   ${L_.length?`<div class="card"><h2>분류별</h2>${bars(byC)}</div><div class="card"><h2>결제처별</h2>${bars(byS)}</div>
@@ -1059,7 +1101,9 @@ const A={
   ordAll(b){S.ordAll=!!b.dataset.v;ls.set('vn-ordAll',S.ordAll);render()},
   gOpen(b){S.gOpen[b.dataset.g]=!S.gOpen[b.dataset.g];render()},
   copyVendor(b){const v_=b.dataset.v;const l=S.orders.filter(o=>o.grp!=='zz-hidden'&&need(o)&&vendorOf(o)===v_);if(!l.length)return;const d=new Date();
-    copy(`[비엣남 ${v_} 주문 ${d.getMonth()+1}/${d.getDate()}(${WK[d.getDay()]})]\n`+l.map(o=>{const x=effVal(o);const un=String(o.unit||'').replace(/\(.*\)/,'');const r=ordRec(o);return `- ${o.name}${r?' '+r:''}${x!==''?` (남은 ${x!==stockVal(o.id)?'약 ':''}${x}${un})`:' (부족)'}`}).join('\n'),v_+' 주문 목록을 복사했어요')},
+    share(`[비엣남 ${v_} 주문 ${d.getMonth()+1}/${d.getDate()}(${WK[d.getDay()]})]\n`+l.map(o=>{const x=effVal(o);const un=String(o.unit||'').replace(/\(.*\)/,'');const r=ordRec(o);return `- ${o.name}${r?' '+r:''}${x!==''?` (남은 ${x!==stockVal(o.id)?'약 ':''}${x}${un})`:' (부족)'}`}).join('\n'),v_+' 주문 목록을 복사했어요')},
+  silsaDayPick(){sheet('주간 실사 요일',`<p class="mute">이 요일에 실사할 품목을 알려 줘요.</p><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${[...WK].map((w,i)=>`<button class="btn sm ${i===silsaDay()?'pri':''}" data-a="silsaDaySet" data-d="${i}">${w}</button>`).join('')}</div>`)},
+  async silsaDaySet(b){if(await putCfg({silsaDay:Number(b.dataset.d)})){close();toast('매주 '+WK[Number(b.dataset.d)]+'요일로 바꿨어요')}},
   short(b){setPend(b.dataset.id,{s:!shortVal(b.dataset.id)});render()},
   editOrder(b){const o=S.orders.find(x=>x.id===b.dataset.id)||{grp:S.grp!=='전체'?S.grp:(grpList()[0]||{}).id};S.sel=o.id||null;
     sheet(o.id?'품목 수정':'품목 추가',`<label for="og">분류</label><select class="f" id="og">${grpList().map(g=>`<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select>
@@ -1128,6 +1172,7 @@ const A={
       if(s.cfgPatch)await putCfg(s.cfgPatch);toast(n+'개 항목을 넣었어요')}catch(e){toast('기본 데이터를 불러오지 못했어요')}},
 };
 const stripId=o=>{const {id,...r}=o;return r};
+function share(text,msg){if(navigator.share){navigator.share({text}).then(()=>toast('보냈어요'),e=>{if(!e||e.name!=='AbortError')copy(text,msg)});return}copy(text,msg)}
 function copy(text,msg){try{navigator.clipboard.writeText(text).then(()=>toast(msg),()=>showCopy(text))}catch(e){showCopy(text)}}
 function showCopy(text){sheet('아래 내용을 길게 눌러 복사하세요',`<textarea class="f" style="min-height:260px" readonly>${esc(text)}</textarea>`)}
 
@@ -1173,7 +1218,7 @@ async function importData(f){let data,raw='';try{raw=String(await f.text());data
     const el=$('#impP');if(el)el.textContent=n+'개 넣는 중…'+(errs.length?' (실패 '+errs.length+')':'')}}
   if(!db){lsSave();syncLocal()}
   sheet(errs.length?'일부 실패':'가져오기 완료',`<p>${n}개 항목을 가져왔어요.${skip.length?'<br>이미 있어서 건너뜀: '+esc(skip.join(', ')):''}${errs.length?' 실패 '+errs.length+'개:':''}</p>${errs.length?`<div class="info" style="max-height:240px;overflow:auto">${esc(errs.slice(0,30).join('\n'))}</div>`:''}`)}
-document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='shotFile'){const f=[...e.target.files];e.target.value='';if(f.length)readShots(f);return}if(e.target.id==='salesFile'){const f=e.target.files[0];e.target.value='';if(f)readSalesFile(f);return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';readPhotos(f)}});
+document.addEventListener('change',e=>{if(e.target.dataset&&e.target.dataset.min){if(!S.mgr){toast('관리자만 바꿀 수 있어요');return}const o=S.orders.find(x=>x.id===e.target.dataset.min);if(o){const m=e.target.value.trim();const nv=m===''?null:Number(m);if(nv!==(o.min??null))put('orders',o.id,{...stripId(o),min:nv}).then(ok=>ok&&toast(o.name+' 최소 '+(nv??'없음')))}return}if(e.target.id==='shotFile'||e.target.id==='shotFile2'){const f=[...e.target.files];e.target.value='';if(f.length)readShots(f);return}if(e.target.id==='salesFile'){const f=e.target.files[0];e.target.value='';if(f)readSalesFile(f);return}if(e.target.id==='impFile'){const f=e.target.files[0];e.target.value='';if(f)importData(f);return}if(e.target.id==='lgFile'){const f=[...e.target.files];e.target.value='';readPhotos(f)}});
 let composing=false;
 document.addEventListener('compositionstart',()=>{composing=true});
 document.addEventListener('compositionend',e=>{composing=false;if(e.target.id==='q'){S.q=e.target.value;render()}});
