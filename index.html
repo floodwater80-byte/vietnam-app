@@ -341,6 +341,10 @@ async function migrateUnits7(){if(!S.orders.length||!S.cfgReady){if((S.u7try=(S.
   for(const id of ['i008','i009']){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:'봉(1kg)'})}
   await putCfg({unitsV7:1})}
 /* 12/6: 식초 1통 15L */
+async function migrateWorld(){if(!S.orders.length||!S.cfgReady){if((S.wfTry=(S.wfTry||0)+1)<20)setTimeout(()=>migrateWorld().catch(()=>{}),2500);return}if((S.cfg||{}).worldV>=1)return;
+  if(!S.groups.find(g=>g.id==='g11'))if(!await put('groups','g11',{name:'월드푸드',order:3.5,note:'거래명세표 · 외상'}))return;
+  for(const id of ['i018','i019']){const x=S.orders.find(z=>z.id===id);if(x&&x.grp!=='g11')if(!await put('orders',id,{...stripId(x),grp:'g11'}))return}
+  await putCfg({worldV:1})}
 async function migrateUnits9(){if(!S.orders.length||!S.cfgReady){if((S.u9try=(S.u9try||0)+1)<20)setTimeout(()=>migrateUnits9().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV9>=1)return;
   const x=S.orders.find(z=>z.id==='i059');if(x&&!/\(/.test(String(x.unit||'')))await put('orders','i059',{...stripId(x),unit:'봉(1kg)',minText:x.minText||'1박스=18봉 (아시아푸드 100,000원)'});await putCfg({unitsV9:1})}
 async function migrateUnits8(){if(!S.orders.length||!S.cfgReady){if((S.u8try=(S.u8try||0)+1)<20)setTimeout(()=>migrateUnits8().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV8>=1)return;
@@ -389,7 +393,7 @@ async function fixVeg1207(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l7bTry
 async function fixCj1207(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l7cTry=(S.l7cTry||0)+1)<30)setTimeout(()=>fixCj1207().catch(()=>{}),4000);return}if((S.cfg||{}).led1207c>=1)return;
   const x=S.estLed.find(z=>z.id==='cj_20261207');if(x&&!Number(x.total)){const items=CJ1207.map(([n,q,amt])=>({n,q,amt}));if(!await put('ledger',x.id,{...stripId(x),vendor:'CJ프레시웨이 (식봄)',source:'기타',total:101765,items,note:CJ1207N}))return}
   await putCfg({led1207c:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -498,7 +502,9 @@ function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est|
   else{if(m){const n=m[1].match(/([\d.]+)\s*(개|미|알|마리)/);per=n?Number(n[1]):null}if(per==null&&!m)per=1}
   return per?{it,per}:null}
 /* 가계부 품목 줄 → 재고표 품목 (이름이 같거나, 한 품목만 겹칠 때) */
-function ledOrd(n){const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
+/* 명세서 이름이 재고표 이름과 전혀 다른 것 */
+const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i,'i032']];
+function ledOrd(n){{const a=LED_ALIAS.find(([re])=>re.test(String(n||'')));if(a){const o=S.orders.find(z=>z.id===a[1]);if(o)return o}}const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
   const ex=S.orders.filter(o=>nm(o)===n);if(ex.length===1)return ex[0];const c=S.orders.filter(o=>{const a=nm(o);return a.length>=2&&(n.includes(a)||a.includes(n))});if(c.length===1)return c[0];if(c.length>1)return null;
   const h=n.replace(/\(.*?\)/g,'').replace(/[^가-힣]/g,'');let best=0,hit=[];for(const o of S.orders){const a=nm(o).replace(/[^가-힣]/g,'');if(a.length<2)continue;const l=lcs(h,a);if(l<2||l/a.length<.6)continue;if(l>best){best=l;hit=[o]}else if(l===best)hit.push(o)}return hit.length===1?hit[0]:null}
 function lcs(a,b){let m=0;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){let k=0;while(a[i+k]&&a[i+k]===b[j+k])k++;if(k>m)m=k}return m}
@@ -967,7 +973,7 @@ async function flushStock(){if(stBusy){queueStock();return}const pend=S.pend;if(
   for(const[id,x]of Object.entries(pend)){if('c' in x){if(x.c==='')delete c[id];else c[id]=x.c}if('s' in x){if(x.s)s[id]=true;else delete s[id]}}
   const learn=[];for(const[id,x]of Object.entries(pend)){if(!('c' in x)||x.c==='')continue;const o=S.orders.find(z=>z.id===id);if(!o||ordEst(o))continue;const pv=(S.stockDoc.c||{})[id];const pt=(S.stockDoc.t||{})[id]||S.stockDoc.at;const q=Number(x.c);
     if(pv!=null&&pv!==''&&pt&&isFinite(q)){const days=(Date.now()-pt)/864e5;const used=Number(pv)+ordBuys(o,pt)-prepTake('o',o.id,pt).sum-q;if(days>=0.5&&used>=0){const r1=used/days;const r0=Number(o.rate)||ordRate0(o);learn.push([o,r0?r0*0.5+r1*0.5:r1])}}}
-  const t={...(S.stockDoc.t||{})};for(const[id,x]of Object.entries(pend))if('c' in x)t[id]=Date.now();
+  const t={...(S.stockDoc.t||{})};const t0=S.stockDoc.at||Date.now();for(const id of Object.keys(c))if(!t[id])t[id]=t0;for(const[id,x]of Object.entries(pend))if('c' in x)t[id]=Date.now();
   const body={date:S.today,c,s,t,by:who()||'',at:Date.now()};
   let ok=false;if(db){if(await put('stock',S.today,body)){S.stockDoc=body;S.stockFrom=null;for(const id of Object.keys(pend))if(S.pend[id]===pend[id])delete S.pend[id];ok=true}}
   else{L.stock[S.today]=body;lsSave();S.pend={};syncLocal();ok=true}
@@ -1028,7 +1034,7 @@ const A={
     S.salesPend=null;close();toast(n+'일치 판매를 반영했어요')},
   async estSave(){const it=S.est.find(x=>x.id===S.sel);const raw=v('eq'),qv=Number(raw.replace(/[^\d.]/g,''));if(!it||raw===''||!isFinite(qv)){toast('남은 양을 숫자로 넣어 주세요');return}
     const E=estOrd(it);const per=E&&E.per!==1?E.per:1;const r=await estApply(it,Math.round(qv*per*1000)/1000);
-    if(r){if(E){const sd=S.stockDoc||{};const body={date:S.today,c:{...(sd.c||{}),[E.o.id]:String(qv)},s:{...(sd.s||{})},t:{...(sd.t||{}),[E.o.id]:Date.now()},by:who()||'',at:Date.now()};if(await put('stock',S.today,body)&&db){S.stockDoc=body;S.stockFrom=null}}
+    if(r){if(E){const sd=S.stockDoc||{};const t0=sd.at||Date.now();const tt={...(sd.t||{})};for(const id of Object.keys(sd.c||{}))if(!tt[id])tt[id]=t0;const body={date:S.today,c:{...(sd.c||{}),[E.o.id]:String(qv)},s:{...(sd.s||{})},t:{...tt,[E.o.id]:Date.now()},by:who()||'',at:Date.now()};if(await put('stock',S.today,body)&&db){S.stockDoc=body;S.stockFrom=null}}
       close();toast('저장했어요 · 재고표에도 넣었어요'+(r.c?' · 보정 ×'+r.f.toFixed(2):''))}},
   estEdit(){sheet('예상 재고 재료',`<p class="mute">한 줄에 하나: <b>이름, 단위(kg/개), 하루 사용량, 1상자(1B·1판)당 양, 가계부 품목 키워드(/로 여러 개), 1개당 ml(캔만)</b><br>예: 숙주, kg, 10, 3.5, 숙주</p><textarea class="f" id="ee" style="min-height:260px"></textarea><div class="act"><button class="btn pri" data-a="estEditSave">저장</button></div>`);
     $('#ee').value=[...S.est].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>[x.name,x.unit,x.perDay,x.box||'',(x.match||[]).join('/'),x.ml||''].join(', ').replace(/(, )+$/,'')).join('\n')},
