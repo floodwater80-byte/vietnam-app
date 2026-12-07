@@ -371,7 +371,18 @@ async function migrateLedShots(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l
     N('nv_20261204_0','2026-12-04','13:59','네이버','식자재',[['수박주스 1kg×10 (땡모반)','10개',39700]],'네이버 주문 캡처')];
   for(const [id,x] of L){if(has(id,x))continue;if(!await put('ledger',id,x))return}
   await putCfg({ledShots1:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+/* 12/7 명세서 4장 (사장님이 보냄). 같은 id나 ±1일·같은 금액이 있으면 건너뛰어요. 한 번만. */
+async function migrateLed1207(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l7Try=(S.l7Try||0)+1)<30)setTimeout(()=>migrateLed1207().catch(()=>{}),3000);return}if((S.cfg||{}).led1207>=1)return;
+  const day=d=>new Date(d+'T00:00').getTime()/864e5;const has=(id,x)=>S.estLed.some(z=>z.id===id||(x.total>0&&Number(z.total)===x.total&&Math.abs(day(z.date)-day(x.date))<=1));
+  const N=(id,vendor,source,cat,items,note,total)=>[id,{date:'2026-12-07',month:'2026-12',vendor,total:total??items.reduce((a,i)=>a+i[2],0),cat,source,items:items.map(([n,q,amt])=>({n,q,amt})),note,by:'Claude (명세서 읽음)',at:new Date('2026-12-07T10:00:00+09:00').getTime()}];
+  const L=[
+    N('wf_20261207','월드푸드','거래명세서','식자재',[['후라이드 갈릭 500g (toi phi)','20개',140000],['HH 새우롤 350g (cha gio re con tom)','26개',127400],['비엣코코 코코넛밀크 400ml','24개',43200]],'월드푸드 거래명세표 · 외상(미수금)'),
+    N('veg_20261207','야채가게','거래명세서','식자재',[['숙주','4박스',22000],['생강','1kg',12000],['두부','1',6000],['양파 1망','20kg',24000]],'손글씨 영수증 · 총액 63,000 (품목 합 64,000, 확인 필요)',63000),
+    N('cj_20261207','CJ프레시웨이','발주','식자재',[['의성농협 온미 쌀 20kg','2포대',0]],'CJ 납품서 · 금액 없음 (확인 필요)'),
+    N('sw_20261207','신세계수입주류','거래명세서','주류·음료',[['창 맥주 320ml (비어 창)','24개',51150]],'주류판매계산서')];
+  for(const [id,x] of L){if(has(id,x))continue;if(!await put('ledger',id,x))return}
+  await putCfg({led1207:1})}
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
