@@ -341,10 +341,10 @@ async function migrateUnits7(){if(!S.orders.length||!S.cfgReady){if((S.u7try=(S.
   for(const id of ['i008','i009']){const x=S.orders.find(z=>z.id===id);if(x&&!/\(/.test(String(x.unit||'')))await put('orders',id,{...stripId(x),unit:'봉(1kg)'})}
   await putCfg({unitsV7:1})}
 /* 12/6: 식초 1통 15L */
-async function migrateWorld(){if(!S.orders.length||!S.cfgReady){if((S.wfTry=(S.wfTry||0)+1)<20)setTimeout(()=>migrateWorld().catch(()=>{}),2500);return}if((S.cfg||{}).worldV>=1)return;
+async function migrateWorld(){if(!S.orders.length||!S.cfgReady){if((S.wfTry=(S.wfTry||0)+1)<20)setTimeout(()=>migrateWorld().catch(()=>{}),2500);return}if((S.cfg||{}).worldV>=2)return;
   if(!S.groups.find(g=>g.id==='g11'))if(!await put('groups','g11',{name:'월드푸드',order:3.5,note:'거래명세표 · 외상'}))return;
-  for(const id of ['i018','i019']){const x=S.orders.find(z=>z.id===id);if(x&&x.grp!=='g11')if(!await put('orders',id,{...stripId(x),grp:'g11'}))return}
-  await putCfg({worldV:1})}
+  for(const id of ['i018','i019','i032','i028']){const x=S.orders.find(z=>z.id===id);if(x&&x.grp!=='g11')if(!await put('orders',id,{...stripId(x),grp:'g11'}))return}
+  await putCfg({worldV:2})}
 async function migrateUnits9(){if(!S.orders.length||!S.cfgReady){if((S.u9try=(S.u9try||0)+1)<20)setTimeout(()=>migrateUnits9().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV9>=1)return;
   const x=S.orders.find(z=>z.id==='i059');if(x&&!/\(/.test(String(x.unit||'')))await put('orders','i059',{...stripId(x),unit:'봉(1kg)',minText:x.minText||'1박스=18봉 (아시아푸드 100,000원)'});await putCfg({unitsV9:1})}
 async function migrateUnits8(){if(!S.orders.length||!S.cfgReady){if((S.u8try=(S.u8try||0)+1)<20)setTimeout(()=>migrateUnits8().catch(()=>{}),2500);return}if((S.cfg||{}).unitsV8>=1)return;
