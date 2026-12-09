@@ -435,10 +435,10 @@ async function migrateGalbi(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.gbT
   const memo='12/9 사장님 확인: 아롱사태+왕갈비 쌀국수와 같은 메뉴. 한 그릇 = 왕갈비(백립, 다민푸드) 삶은 후 240g + 아롱사태 삶은 후 40g + 육수 600ml. 아롱사태 −8g은 육수 600ml에 딸린 고기를 40g으로 맞추는 보정. 백립 수율 80.4% (12/9 실측 생 1,420g → 삶은 후 1,142g) → 생 298g. 백립 단가는 엑셀 재료DB 빽립(EXCEL·미국산) 9,000원/kg.';
   if(!await put('recipes',r.id,{...stripId(r),ing,note:memo,alias:'아롱사태+왕갈비 쌀국수'}))return;
   await putCfg({galbi1:3})}
-async function migrateDrop1209(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.d9Try=(S.d9Try||0)+1)<30)setTimeout(()=>migrateDrop1209().catch(()=>{}),3000);return}if((S.cfg||{}).drop1209>=1)return;
-  for(const r of S.recipes){const k=String(r.name||'').replace(/\s/g,'');if(/대량|배치/.test(k)||r.cat==='단종')continue;if(!/똠얌|족발/.test(k))continue;
+async function migrateDrop1209(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.d9Try=(S.d9Try||0)+1)<30)setTimeout(()=>migrateDrop1209().catch(()=>{}),3000);return}if((S.cfg||{}).drop1209>=2)return;
+  for(const r of S.recipes){const k=String(r.name||'').replace(/\s/g,'');if(/대량|배치/.test(k)||r.cat==='단종')continue;if(!/똠얌|족발|랭쌥/.test(k))continue;
     if(!await put('recipes',r.id,{...stripId(r),cat:'단종',price:'',oldPrice:r.price||'',note:((r.note||'')+' · 12/9 메뉴에서 빠짐').replace(/^ · /,'')}))return}
-  await putCfg({drop1209:1})}
+  await putCfg({drop1209:2})}
 async function migratePx1209(){const P=(S.estMeta||{})._prices;if(!S.cfgReady||!P){if((S.pxTry=(S.pxTry||0)+1)<30)setTimeout(()=>migratePx1209().catch(()=>{}),3000);return}if((S.cfg||{}).px1209>=1)return;
   /* 12/9 원하: 대나무잎 1봉(100개) 6,000원, 팟카파오 가루(카프라오) 1팩(50g) 1,290원 */
   const add={'대나무잎':{per:60,u:'개'},'대나무잎(100ea/봉)':{per:60,u:'개'},'팟카파오 가루':{per:25.8,u:'g'},'팟카파오 가루 (1봉 50g)':{per:25.8,u:'g'},'카프라오 가루':{per:25.8,u:'g'}};
