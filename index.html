@@ -428,13 +428,13 @@ async function migrateSoup600(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.s
     let ch=false;const ing=(r.ing||[]).map(i=>{if(/쌀국수\s*육수/.test(i.n)&&Number(i.q)===650){ch=true;return {...i,q:typeof i.q==='number'?600:'600'}}return i});
     if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/9 육수 600ml').replace(/^ · /,'')}))return}
   await putCfg({soup600:1})}
-async function migrateGalbi(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.gbTry=(S.gbTry||0)+1)<30)setTimeout(()=>migrateGalbi().catch(()=>{}),3000);return}if((S.cfg||{}).galbi1>=1||!((S.cfg||{}).soup600>=1))return;
+async function migrateGalbi(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.gbTry=(S.gbTry||0)+1)<30)setTimeout(()=>migrateGalbi().catch(()=>{}),3000);return}if((S.cfg||{}).galbi1>=2||!((S.cfg||{}).soup600>=1))return;
   const r=S.recipes.find(x=>String(x.name||'').replace(/\s/g,'')==='왕갈비쌀국수');if(!r)return;
-  let hasA=false;const ing=(r.ing||[]).map(i=>{const n=String(i.n).replace(/\s/g,'');if(/쌀국수육수/.test(n))return {...i,q:typeof i.q==='number'?600:'600'};if(/^아롱사태\(NB/.test(n)){hasA=true;return {...i,q:'-8'}}if(/소갈비|백립|왕갈비/.test(n))return {...i,n:'왕갈비 (백립·다민푸드, 삶은 후 240g)',chk:1};return i});
+  let hasA=false;const ing=(r.ing||[]).map(i=>{const n=String(i.n).replace(/\s/g,'');if(/쌀국수육수/.test(n))return {...i,q:typeof i.q==='number'?600:'600'};if(/^아롱사태\(NB/.test(n)){hasA=true;return {...i,q:'-8'}}if(/소갈비|백립|왕갈비/.test(n))return {...i,n:'왕갈비 (백립·다민푸드, 삶은 후 240g)',q:'298',u:'g',chk:0};return i});
   if(!hasA)ing.splice(1,0,{n:'아롱사태(NB·미국산)',q:'-8',u:'g'});
-  const memo='12/9 사장님 확인: 아롱사태+왕갈비 쌀국수와 같은 메뉴. 한 그릇 = 왕갈비(백립, 다민푸드) 삶은 후 240g + 아롱사태 삶은 후 40g + 육수 600ml. 아롱사태 −8g은 육수 600ml에 딸린 고기를 40g으로 맞추는 보정. 백립 생무게는 수율 확인 후 입력.';
+  const memo='12/9 사장님 확인: 아롱사태+왕갈비 쌀국수와 같은 메뉴. 한 그릇 = 왕갈비(백립, 다민푸드) 삶은 후 240g + 아롱사태 삶은 후 40g + 육수 600ml. 아롱사태 −8g은 육수 600ml에 딸린 고기를 40g으로 맞추는 보정. 백립 수율 80.4% (12/9 실측 생 1,420g → 삶은 후 1,142g) → 생 298g. 백립 kg 단가는 아직 미입력.';
   if(!await put('recipes',r.id,{...stripId(r),ing,note:memo,alias:'아롱사태+왕갈비 쌀국수'}))return;
-  await putCfg({galbi1:1})}
+  await putCfg({galbi1:2})}
 async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
