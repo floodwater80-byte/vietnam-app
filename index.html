@@ -1364,7 +1364,7 @@ async function readOrdShots(files){if(!files.length)return;sheet('캡처 읽는 
 /* ---------- 통장 대조: NH 마이데이터 거래내역 엑셀을 올리면 가계부에 없는 출금을 찾아줘요 (est/_bank, 관리자만) ---------- */
 const BANK_SKIP=[[/^네이버페이충전$/,'네이버페이 충전 (주문은 따로 넣어요)'],[/NH농협카드|카드대금/,'카드 대금'],[/^정원하$|청약|대출|적금/,'내 계좌·저축·대출'],[/^유기승$/,'개인 채무 (가게 지출 아님)']];
 const BANK_CREDIT=/다민푸드|아시아푸드|월드푸드|엘에프푸드|신세계수입|대한유통|한결유통|롯데칠성|퍼플페퍼|하나상사/;
-function bankCat(v){return /국민연금|국민건강|고용보험|산재보험/.test(v)?'인건비':/한전|경남에너지|KT통신|오피스텔|임대|추민미/.test(v)?'공과금·임대료':/국세|세무사/.test(v)?'기타':/쿠팡|네이버페이결제|청과|야채|마트|소시지|에이미트/.test(v)?'식자재':/GS25|CU|지에스/.test(v)?'소모품':/^[가-힣]{2,4}$|^[A-Z ]{5,}$/.test(v)?'인건비':'기타'}
+function bankCat(v){return /국민연금|국민건강|고용보험|산재보험/.test(v)?'인건비':/한전|경남에너지|KT통신|오피스텔|임대|추민미/.test(v)?'공과금·임대료':/국세|세무사|케어원|방역/.test(v)?'기타':/쿠팡|네이버페이결제|청과|야채|마트|소시지|에이미트/.test(v)?'식자재':/GS25|CU|지에스/.test(v)?'소모품':/^[가-힣]{2,4}$|^[A-Z ]{5,}$/.test(v)?'인건비':'기타'}
 function hashK(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))|0;return 'b'+(h>>>0).toString(36)}
 async function readBankFile(f){try{const X=await loadXLSX();const wb=X.read(await f.arrayBuffer(),{type:'array'});const A=X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
     const hi=A.findIndex(r=>r.some(c=>String(c).trim()==='거래일')&&r.some(c=>String(c).trim()==='금액'));if(hi<0){toast('거래일·금액 칸을 못 찾았어요');return}
