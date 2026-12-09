@@ -394,13 +394,14 @@ async function fixCj1207(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l7cTry=
   const x=S.estLed.find(z=>z.id==='cj_20261207');if(x&&Number(x.total)!==108890){const items=CJ1207.map(([n,q,amt])=>({n,q,amt}));if(!await put('ledger',x.id,{...stripId(x),vendor:'CJ프레시웨이 (식봄)',source:'네이버',total:108890,items,note:CJ1207N}))return}
   await putCfg({led1207c:2})}
 /* 12/8 명세서 2장 (다민푸드, 야채가게). 한 번만, 같은 id나 ±1일·같은 금액이면 건너뜀 */
-async function migrateLed1208(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l8Try=(S.l8Try||0)+1)<30)setTimeout(()=>migrateLed1208().catch(()=>{}),3000);return}if((S.cfg||{}).led1208>=1)return;
+async function migrateLed1208(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l8Try=(S.l8Try||0)+1)<30)setTimeout(()=>migrateLed1208().catch(()=>{}),3000);return}if((S.cfg||{}).led1208>=2)return;
   const day=d=>new Date(d+'T00:00').getTime()/864e5;const has=(id,x)=>S.estLed.some(z=>z.id===id||(Number(z.total)===x.total&&Math.abs(day(z.date)-day(x.date))<=1));
   const N=(id,vendor,items,note)=>[id,{date:'2026-12-08',month:'2026-12',vendor,total:items.reduce((a,i)=>a+i[2],0),cat:'식자재',source:'거래명세서',items:items.map(([n,q,amt])=>({n,q,amt})),note,by:'Claude (명세서 읽음)',at:new Date('2026-12-08T10:00:00+09:00').getTime()}];
-  const L=[N('dm_20261208','다민푸드',[['타이거새우 15미 (B/T 새우15미 말레이시아, 10kg)','1박스 (150마리)',87000],['소프트쉘크랩 50/70 (미얀마, 작은박스 10개)','9kg',262000]],'다민푸드 거래명세서 · 외상'),
+  const L=[N('veg_20261209','야채가게',[['숙주','2박스',11000],['청양고추','1kg',8000],['청상추','1박스',16000]],'손글씨 영수증 12/9 · 숙주 2B×5,500 · 아래 합계 397,500은 외상 누계'),N('dm_20261208','다민푸드',[['타이거새우 15미 (B/T 새우15미 말레이시아, 10kg)','1박스 (150마리)',87000],['소프트쉘크랩 50/70 (미얀마, 작은박스 10개)','9kg',262000]],'다민푸드 거래명세서 · 외상'),
     N('veg_20261208','야채가게',[['숙주','3박스',16500],['깐쪽파','1단',7000]],'손글씨 영수증 · 숙주 3B×5,500 · 아래 합계 362,500은 외상 누계')];
+  {const v9=L.find(z=>z[0]==='veg_20261209')[1];v9.date='2026-12-09';v9.at=new Date('2026-12-09T10:00:00+09:00').getTime()}
   for(const [id,x] of L){if(has(id,x))continue;if(!await put('ledger',id,x))return}
-  await putCfg({led1208:1})}
+  await putCfg({led1208:2})}
 async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
