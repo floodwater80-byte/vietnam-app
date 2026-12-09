@@ -429,7 +429,7 @@ async function migrateSoup600(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.s
     if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/9 육수 600ml').replace(/^ · /,'')}))return}
   await putCfg({soup600:1})}
 async function migrateGalbi(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.gbTry=(S.gbTry||0)+1)<30)setTimeout(()=>migrateGalbi().catch(()=>{}),3000);return}if((S.cfg||{}).galbi1>=3||!((S.cfg||{}).soup600>=1))return;
-  const r=S.recipes.find(x=>String(x.name||'').replace(/\s/g,'')==='왕갈비쌀국수');if(!r)return;
+  const r=S.recipes.find(x=>{const k=String(x.name||'').replace(/\s/g,'');return /왕갈비/.test(k)&&/쌀국수/.test(k)&&!/대량|배치/.test(k)&&x.cat!=='단종'});if(!r){await putCfg({galbi1:-1});return}
   let hasA=false;const ing=(r.ing||[]).map(i=>{const n=String(i.n).replace(/\s/g,'');if(/쌀국수육수/.test(n))return {...i,q:typeof i.q==='number'?600:'600'};if(/^아롱사태\(NB/.test(n)){hasA=true;return {...i,q:'-8'}}if(/소갈비|백립|빽립|왕갈비/.test(n))return {...i,n:'빽립(EXCEL·미국산)',q:'298',u:'g',chk:0};return i});
   if(!hasA)ing.splice(1,0,{n:'아롱사태(NB·미국산)',q:'-8',u:'g'});
   const memo='12/9 사장님 확인: 아롱사태+왕갈비 쌀국수와 같은 메뉴. 한 그릇 = 왕갈비(백립, 다민푸드) 삶은 후 240g + 아롱사태 삶은 후 40g + 육수 600ml. 아롱사태 −8g은 육수 600ml에 딸린 고기를 40g으로 맞추는 보정. 백립 수율 80.4% (12/9 실측 생 1,420g → 삶은 후 1,142g) → 생 298g. 백립 단가는 엑셀 재료DB 빽립(EXCEL·미국산) 9,000원/kg.';
