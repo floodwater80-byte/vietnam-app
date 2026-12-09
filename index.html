@@ -408,7 +408,14 @@ async function addReports(){if(!S.cfgReady||!db){if((S.raTry=(S.raTry||0)+1)<30)
   for(const [d,t] of Object.entries(REP_ADD)){const k='rep_'+d.replace(/-/g,'');if((S.cfg||{})[k]!=null)continue;let ex=null;try{const sn=await db.collection('reports').doc(d).get();ex=sn.exists?sn.data():null}catch(e){return}
     if(!ex){if(!await put('reports',d,{date:d,month:d.slice(0,7),total:t,card:0,cash:0,deliv:0,etc:0,note:'POS 메뉴별 판매 캡처 합계 (Claude)',by:'Claude',at:Date.now()}))return;await putCfg({[k]:{added:t}})}
     else await putCfg({[k]:{had:Number(ex.total)||0,pos:t}})}}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateLed1209(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l9Try=(S.l9Try||0)+1)<30)setTimeout(()=>migrateLed1209().catch(()=>{}),3000);return}if((S.cfg||{}).led1209>=1)return;
+  const day=d=>new Date(d+'T00:00').getTime()/864e5;const has=(id,x)=>S.estLed.some(z=>z.id===id||(Number(z.total)===x.total&&Math.abs(day(z.date)-day(x.date))<=1));
+  const N=(id,vendor,items,note)=>[id,{date:'2026-12-09',month:'2026-12',vendor,total:items.reduce((a,i)=>a+i[2],0),cat:'식자재',source:'거래명세서',items:items.map(([n,q,amt])=>({n,q,amt})),note,by:'Claude (명세서 읽음)',at:new Date('2026-12-09T10:00:00+09:00').getTime()}];
+  const L=[N('hg_20261209','한결유통',[['식용유','2통',87000],['폐유 판매 (차감)','1통',-21000]],'한결유통 거래명세표 · 식용유 2통 43,500원 · 폐유 1통 21,000원 차감 · 외상'),
+    N('mono_20261209','모노마트 창원점 (엘에프푸드)',[['유린기 소스','5봉',28000],['안심깐풍기 (모노쉐프)','4봉',48640]],'모노마트 보류 영수증 · 외상')];
+  for(const [id,x] of L){if(has(id,x))continue;if(!await put('ledger',id,x))return}
+  await putCfg({led1209:1})}
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -518,7 +525,7 @@ function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est|
   return per?{it,per}:null}
 /* 가계부 품목 줄 → 재고표 품목 (이름이 같거나, 한 품목만 겹칠 때) */
 /* 명세서 이름이 재고표 이름과 전혀 다른 것 */
-const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i,'i032']];
+const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i,'i032'],[/식용유|대두유|콩기름/,'i065'],[/깐풍기/,'i092']];
 function ledOrd(n){{const a=LED_ALIAS.find(([re])=>re.test(String(n||'')));if(a){const o=S.orders.find(z=>z.id===a[1]);if(o)return o}}const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
   const ex=S.orders.filter(o=>nm(o)===n);if(ex.length===1)return ex[0];const c=S.orders.filter(o=>{const a=nm(o);return a.length>=2&&(n.includes(a)||a.includes(n))});if(c.length===1)return c[0];if(c.length>1)return null;
   const h=n.replace(/\(.*?\)/g,'').replace(/[^가-힣]/g,'');let best=0,hit=[];for(const o of S.orders){const a=nm(o).replace(/[^가-힣]/g,'');if(a.length<2)continue;const l=lcs(h,a);if(l<2||l/a.length<.6)continue;if(l>best){best=l;hit=[o]}else if(l===best)hit.push(o)}return hit.length===1?hit[0]:null}
