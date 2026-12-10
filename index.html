@@ -919,7 +919,10 @@ function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).fi
 function priceOf(n){const P=((S.estMeta||{})._prices||{}).items;if(!P)return null;if(P[n])return P[n];const k=nrm(n);for(const [m,v] of Object.entries(P))if(nrm(m)===k)return v;return null}
 /* 레시피 면 양은 불린 후 무게 → 건면 무게로 (12/6 원하: 쌀국수 132→266, 팟타이 155→300, 분짜 300→500). 엑셀 단가는 이미 불린 무게 기준이라 가계부 단가로 계산할 때만 써요 */
 const SOAK={i054:132/266,i055:155/300,i056:300/500};
-function ingCost(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=String(a.u).toLowerCase();const g=/^(g|ml|cc)$/.test(u)?a.q:/^(kg|l)$/.test(u)?a.q*1000:null;
+/* 아롱사태 수율: 레시피는 62.2%(11월) 기준 생고기 양. 사장님 실측 평균으로 고기 원가를 맞춰요 (12/10 사장님 OK). 새 실측 오면 여기에 추가 */
+const AR_YIELDS=[62.2,68.6,65.9],AR_BASE=62.2,AR_K=AR_BASE/(AR_YIELDS.reduce((a,b)=>a+b,0)/AR_YIELDS.length);
+function ingCost(i,seen){const c=ingCost1(i,seen);return c!=null&&/아롱사태/.test(String(i.n))&&!/자체제조/.test(String(i.n))?c*AR_K:c}
+function ingCost1(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=String(a.u).toLowerCase();const g=/^(g|ml|cc)$/.test(u)?a.q:/^(kg|l)$/.test(u)?a.q*1000:null;
   const xp=/자체제조/.test(i.n)?null:priceOf(i.n);if(xp&&Number(xp.per)>0){const pu=String(xp.u||'').toLowerCase();if(g!=null&&/^(g|ml)$/.test(pu))return xp.per*g;if(g==null&&!/^(g|ml)$/.test(pu))return xp.per*a.q}
   if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);if(!b||g==null)return null;
     /* 12/9: 배치 재료 중 단위가 어긋난 줄이 있으면 배치 원가가 수십 배로 튀어요 → 엑셀 단가(쌀국수 육수는 37L 기준이라 40L로 환산)로 대신하고 상세 화면에 이상한 줄을 보여요 */
