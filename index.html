@@ -459,8 +459,8 @@ async function migrateLed1210(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.lx
   const N=(id,date,vendor,cat,source,items,note)=>[id,{date,month:date.slice(0,7),vendor,total:items.reduce((a,i)=>a+i[2],0),cat,source,items:items.map(([n,q,amt])=>({n,q,amt})),note,by:'Claude (캡처 읽음)',at:new Date(date+'T12:00:00+09:00').getTime()}];
   const HT=['옹푹 후티우코 1.5kg×8','1상자',55000],BP=['옹푹 반포코 1.5kg×8','1상자',55000],CJ=['동남아식품 짜조 65g 20개×6팩','1상자',102000];
   const L=[N('asia_20261203','2026-12-03','아시아푸드','식자재','거래명세서',[HT,CJ],'아시아푸드 배송송장 #811350 · 계좌이체 결제'),
-    N('asia_20261204','2026-12-04','아시아푸드','식자재','거래명세서',[CJ],'아시아푸드 배송송장 #812674 · 계좌이체 결제'),
-    N('asia_20261208','2026-12-08','아시아푸드','식자재','거래명세서',[HT,BP,CJ],'아시아푸드 배송송장 #817035 · 계좌이체 결제'),
+    N('asia_20261204','2026-12-04','아시아푸드','식자재','거래명세서',[CJ],'아시아푸드 배송송장 #812674 · 외상 (12/11 명세서 미수잔액 314,000 = 12/4+12/8)'),
+    N('asia_20261208','2026-12-08','아시아푸드','식자재','거래명세서',[HT,BP,CJ],'아시아푸드 배송송장 #817035 · 외상 (12/11 명세서 미수잔액 314,000 = 12/4+12/8)'),
     N('wf_20261209','2026-12-09','월드푸드','식자재','거래명세서',[['이금기 해선장 2kg×6','1박스',89000]],'월드푸드 거래명세표 · 외상 (총미수금 89,000)'),
     N('cp_20261210_0','2026-12-10','쿠팡 · 요구르트·오복채·육수','식자재','쿠팡',[['매일유업 요구르트 65ml 20개입×4','1',8590],['반찬단지 오복채 1kg×4','1',12450],['비엣타이 소고기 쌀국수 육수 1kg×2','1',33440]],'쿠팡 주문내역 캡처 · 12/11 도착'),
     N('nv_20261202_0','2026-12-02','네이버','식자재','네이버',[['야채왕 바질 500g','1',23200]],'네이버 주문 캡처 · 12/4 도착'),
@@ -468,7 +468,21 @@ async function migrateLed1210(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.lx
     N('kakao-veg-2026-12-10','2026-12-10','야채가게','식자재','발주',[['숙주','3',0],['쪽파','1',0],['고수','1',0]],'카톡 발주 · 금액은 명세서 들어오면 그걸로 대신해요')];
   for(const [id,x] of L){if(has(id,x))continue;if(!await put('ledger',id,x))return}
   await putCfg({led1210:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateCp1209()}catch(e){}try{await migrateShirt1209()}catch(e){}try{await migrateLed1210()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateDrop1209()}catch(e){}try{await migratePx1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+/* 12/11 명세서들 (사장님이 보냄) + 쿠팡 치실(손님용). 아시아푸드 12/4·12/8은 외상으로 메모 고침. 야채 12/10 카톡 발주는 영수증이 와서 지움. 한 번만. */
+async function migrateLed1211(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.lyTry=(S.lyTry||0)+1)<30)setTimeout(()=>migrateLed1211().catch(()=>{}),3000);return}if((S.cfg||{}).led1211>=1)return;
+  const day=d=>new Date(d+'T00:00').getTime()/864e5;const has=(id,x)=>S.estLed.some(z=>z.id===id||(x.total&&Number(z.total)===x.total&&Math.abs(day(z.date)-day(x.date))<=1));
+  const N=(id,date,vendor,cat,source,items,note)=>[id,{date,month:date.slice(0,7),vendor,total:items.reduce((a,i)=>a+i[2],0),cat,source,items:items.map(([n,q,amt])=>({n,q,amt})),note,by:'Claude (명세서 읽음)',at:new Date(date+'T12:00:00+09:00').getTime()}];
+  const L=[N('asia_20261211','2026-12-11','아시아푸드','식자재','거래명세서',[['옹푹 후티우코 1.5kg×8','1상자',55000]],'아시아푸드 거래명세서 · 외상 (미수잔액 314,000 → 369,000)'),
+    N('dm_20261211','2026-12-11','다민푸드','식자재','거래명세서',[['타이거새우 15미 (B/T 말레이시아, 10kg)','1박스',87000],['냉장 아롱사태 (EXCEL·미국산) 9.96kg','1박스',224100],['목전지 슬라이스 (미국산) 20kg','1박스',116000],['후지 민찌 (국내산) 6kg','6kg',40800]],'다민푸드 거래명세서 · 외상 (미수잔액 2,807,540은 누계)'),
+    N('lotte_20261211','2026-12-11','롯데칠성음료','주류·음료','거래명세서',[['펩시 제로 라임향 355캔 24개입','2박스 (48캔)',36800]],'롯데칠성 거래명세표 · 외상 (누계 미수 229,200)'),
+    N('veg_20261211','2026-12-11','야채가게','식자재','거래명세서',[['숙주','3박스',16500],['깐쪽파','1단',10000],['고수','1단',8000]],'손글씨 영수증 12/11 · 숙주 3B×5,500 · 아래 합계 473,500은 외상 누계'),
+    N('care1_202611','2026-12-11','CARE1 (케어원)','기타','거래명세서',[['정기 방역 11월분','1개월',50000]],'CARE1 서비스 확인서 · CMS 통장 자동이체 · 월 50,000'),
+    N('cp_20261210_1','2026-12-10','쿠팡 · 치실 (손님용)','소모품','쿠팡',[['비브랜드 개별포장 치실 400D','1',8400]],'쿠팡 주문내역 캡처 · 사장님 확인: 가게 손님용')];
+  for(const [id,x] of L){if(has(id,x))continue;if(!await put('ledger',id,x))return}
+  for(const id of ['asia_20261204','asia_20261208']){const z=S.estLed.find(q=>q.id===id);if(z&&!/외상/.test(z.note||'')){const {id:_,...b}=z;await put('ledger',id,{...b,note:String(z.note||'').replace('계좌이체 결제','')+' · 외상 (12/11 명세서 미수잔액 314,000 = 12/4+12/8)'})}}
+  await del('ledger','kakao-veg-2026-12-10');
+  await putCfg({led1211:1})}
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateCp1209()}catch(e){}try{await migrateShirt1209()}catch(e){}try{await migrateLed1210()}catch(e){}try{await migrateLed1211()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateDrop1209()}catch(e){}try{await migratePx1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
