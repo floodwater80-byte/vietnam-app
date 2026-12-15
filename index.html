@@ -529,14 +529,14 @@ async function migrateBatch1215(){const P=(S.estMeta||{})._prices;if(!S.cfgReady
   if(r){let ch=false;const ing=(r.ing||[]).map(i=>{if(/비엣타이/.test(i.n)&&/^팩$/.test(String(i.u||'').trim())){ch=true;return {...i,q:String((Number(i.q)||1)*2000),u:'g'}}if(/^팔각$/.test(String(i.n).trim())&&/^개$/.test(String(i.u||'').trim())){ch=true;return {...i,u:'g'}}return i});
     if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/15 비엣타이 1팩=2,000g, 팔각 g로').replace(/^ · /,'')}))return}
   await putCfg({batch1215:1})}
-/* 12/15 원하: 리얼 빠싹 반쎄오 19,900원 한 접시 = 반죽 80g, 반쎄오 소스(탄하) 15ml, 상추 40g(청상추·포찹상추 반반), 칠리갈릭소스 20g. 한 번만. */
-async function migrateBanxeo1215(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.bx15Try=(S.bx15Try||0)+1)<30)setTimeout(()=>migrateBanxeo1215().catch(()=>{}),3000);return}if((S.cfg||{}).banxeo1215>=1)return;
+/* 12/15 원하: 리얼 빠싹 반쎄오 19,900원 한 접시 = 반죽 80g, 반쎄오 소스(탄하) 15ml, 상추 40g(청상추·포찹상추 반반), 칠리갈릭소스 20g + 목전지 180g·간장소스 50g, 숙주 150g, 새우 4마리 (칵테일새우 31/40, 1마리 약 13g 추정). 한 번만. */
+async function migrateBanxeo1215(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.bx15Try=(S.bx15Try||0)+1)<30)setTimeout(()=>migrateBanxeo1215().catch(()=>{}),3000);return}if((S.cfg||{}).banxeo1215>=2)return;
   const ex=S.recipes.find(r=>!/대량|배치|반죽/.test(r.name)&&/반쎄오/.test(r.name));const tpl=S.recipes.find(r=>r.id==='r019')||S.recipes.find(r=>!/대량|배치/.test(r.name))||{};
   const {id:_i,ing:_g,name:_n,note:_o,price:_p,alias:_a,...meta}=tpl;
   const body={...(ex?stripId(ex):meta),name:ex?ex.name:'리얼 빠싹 반쎄오',cat:'베스트메뉴',price:(ex&&ex.price)||'19,900원',alias:'반쎄오',
-    ing:[{n:'반쎄오 반죽(자체제조)',q:'80',u:'g'},{n:'반쎄오 소스(탄하)',q:'15',u:'ml'},{n:'청상추',q:'20',u:'g'},{n:'포찹상추',q:'20',u:'g'},{n:'미담채 칠리갈릭소스',q:'20',u:'g'}],
-    note:'12/15 원하: 반죽 80g, 반쎄오 소스(탄하) 15ml, 상추 40g(청상추·포찹상추 반반), 칠리갈릭소스 20g'};
-  if(!await put('recipes',ex?ex.id:'r-banxeo',body))return;await putCfg({banxeo1215:1})}
+    ing:[{n:'반쎄오 반죽(자체제조)',q:'80',u:'g'},{n:'반쎄오 소스(탄하)',q:'15',u:'ml'},{n:'청상추',q:'20',u:'g'},{n:'포찹상추',q:'20',u:'g'},{n:'미담채 칠리갈릭소스',q:'20',u:'g'},{n:'돼지 목전지 슬라이스(미국산)',q:'180',u:'g'},{n:'간장소스(만능간장소스·자체제조)',q:'50',u:'g'},{n:'숙주',q:'150',u:'g'},{n:'생락테일새우(페루) 4마리(31/40, 1마리 약 13g)',q:'52',u:'g'}],
+    note:'12/15 원하: 반죽 80g, 반쎄오 소스(탄하) 15ml, 상추 40g(청상추·포찹상추 반반), 칠리갈릭소스 20g, 목전지 180g+간장소스 50g(분짜 고기와 같음), 숙주 150g, 새우 4마리'};
+  if(!await put('recipes',ex?ex.id:'r-banxeo',body))return;await putCfg({banxeo1215:2})}
 /* 12/12 원하: 보양 아롱사태 −8g은 말이 안 됨 → 육수 원가에서 고기를 빼고, 그릇마다 '아롱사태(삶은 후)' 40g(하프 20g)을 따로 넣어요. 보양·스지·왕갈비 40g, 하프 20g, 불맛은 고기 없음. 한 번만. */
 async function migrateMeat1212(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.mtTry=(S.mtTry||0)+1)<30)setTimeout(()=>migrateMeat1212().catch(()=>{}),3000);return}if((S.cfg||{}).meat1212>=1)return;{const gb=(S.cfg||{}).galbi1;if(!(gb>=3||gb===-1)){if((S.mtTry=(S.mtTry||0)+1)<30)setTimeout(()=>migrateMeat1212().catch(()=>{}),4000);return}}await new Promise(r=>setTimeout(r,1500));
   const W=[[/^하프쌀국수$/,20],[/보양쌀국수$/,40],[/아롱사태.*스지|스지.*쌀국수/,40],[/왕갈비.*쌀국수/,40]];
