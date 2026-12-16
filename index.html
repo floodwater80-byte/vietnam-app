@@ -429,11 +429,11 @@ async function migrateSoup600(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.s
     if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/9 육수 600ml').replace(/^ · /,'')}))return}
   await putCfg({soup600:1})}
 async function migrateSoup500(){if(!S.cfgReady||!(S.recipes||[]).length||!((S.cfg||{}).soup600>=1)||!((S.cfg||{}).galbi1)){if((S.s5Try=(S.s5Try||0)+1)<30)setTimeout(()=>migrateSoup500().catch(()=>{}),3000);return}if((S.cfg||{}).soup500>=1)return;
-  /* 12/16 사장님: 쌀국수 그릇 바꿔서 매장 육수 500ml, 배달은 650ml 그대로. 하프는 절반(매장 250 · 배달 325) */
-  const T={600:[500,650],650:[500,650],300:[250,325],325:[250,325]};
-  for(const r of S.recipes){const k=String(r.name||'').replace(/\s/g,'');if(/대량|배치|랭쌥/.test(k)||r.cat==='단종')continue;
+  /* 12/16 사장님: 쌀국수 그릇 바꿔서 매장 육수 500ml, 배달은 650ml 그대로. 하프는 용기 그대로라 300ml 유지 */
+  const T={600:[500,650],650:[500,650]};
+  for(const r of S.recipes){const k=String(r.name||'').replace(/\s/g,'');if(/대량|배치|랭쌥|하프/.test(k)||r.cat==='단종')continue;
     let ch=false;const ing=(r.ing||[]).map(i=>{const t=T[Number(i.q)];if(/쌀국수\s*육수/.test(i.n)&&t&&!hasDq(i)){ch=true;return {...i,q:typeof i.q==='number'?t[0]:String(t[0]),dq:String(t[1])}}return i});
-    if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/16 그릇 바꿔서 육수 매장 '+(/하프/.test(k)?'250ml · 배달 325ml':'500ml · 배달 650ml')).replace(/^ · /,'')}))return}
+    if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/16 그릇 바꿔서 육수 매장 500ml · 배달 650ml').replace(/^ · /,'')}))return}
   await putCfg({soup500:1})}
 async function migrateGalbi(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.gbTry=(S.gbTry||0)+1)<30)setTimeout(()=>migrateGalbi().catch(()=>{}),3000);return}if((S.cfg||{}).galbi1>=3||!((S.cfg||{}).soup600>=1))return;
   const r=S.recipes.find(x=>{const k=String(x.name||'').replace(/\s/g,'');return /갈비/.test(k)&&/쌀국수|국수/.test(k)&&!/대량|배치|육수/.test(k)})||null;if(!r){await putCfg({galbi1:-1});return}
