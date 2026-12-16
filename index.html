@@ -771,6 +771,7 @@ function render(){
   if(S.mode==='wait')return;
   document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.tab!=='home'&&b.dataset.tab!=='time')b.hidden=!S.mgr});$('#nav').style.gridTemplateColumns=`repeat(${S.mgr?6:2},1fr)`;if(!S.mgr&&S.tab!=='home'&&S.tab!=='time')S.tab='home';
   const f={home,time,order,recipe,more,ledger}[S.tab];
+  if(S.mgr&&FB&&isOwner())saveCostSnap();
   const html=f()+`<p class="mode">${S.mode==='shared'?'가게 공용 저장소에 저장돼요':'이 기기에만 저장돼요'}</p>`;
   const a=document.activeElement;
   if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&a.id&&$('#app').contains(a)){
@@ -1135,6 +1136,11 @@ function ingCost1(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=Str
 function menuCosts(){const all=menuCosts0();return [...all.filter(m=>!m.miss.length).sort((a,b)=>b.rate-a.rate),...all.filter(m=>m.miss.length).sort((a,b)=>a.miss.length-b.miss.length)]}
 function menuCosts0(){return (S.recipes||[]).filter(r=>!/대량|배치/.test(r.name)&&r.cat!=='단종'&&!/족발|똠얌|랭쌥|등뼈/.test(r.name)&&Number(String(r.price||'').replace(/[^\d]/g,''))>0&&(r.ing||[]).length).map(r=>{const price=Number(String(r.price).replace(/[^\d]/g,''));let cost=0,miss=[];
   for(const i of r.ing){const c=lineCost(i,price);if(c==null)miss.push(String(i.n).replace(/\(.*?\)/g,''));else cost+=c}return {id:r.id,name:r.name,price,cost:Math.round(cost),rate:cost/price,miss}})}
+// 피클(구글 시트 자동 내보내기)용: 메뉴 원가 계산 결과를 est/_costs에 저장. 바뀔 때만, 1분에 한 번만 계산.
+function saveCostSnap(){if(!S.cfgReady||!(S.recipes||[]).length||!((S.estMeta||{})._prices))return;const now=Date.now();if(S.costAt&&now-S.costAt<60000)return;S.costAt=now;
+  let rows;try{rows=menuCosts0().map(m=>({name:m.name,price:m.price,cost:m.cost,rate:Math.round(m.rate*1000)/1000,miss:m.miss}))}catch(e){return}if(!rows.length)return;
+  const sig=JSON.stringify(rows);if(S.costSig===sig)return;const cur=(S.estMeta||{})._costs;S.costSig=sig;if(cur&&JSON.stringify(cur.menu||[])===sig)return;
+  put('est','_costs',{at:now,menu:rows}).catch(()=>{})}
 function weekKey(){const d=new Date();const b=(d.getDay()+6)%7;return dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-b))}
 function reportCard(){if(!S.mgr||!isAdm())return '';const d=new Date();const days=[...Array(7)].map((_,i)=>dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-7+i)));const D=new Set(days);
   const sales=S.reports.filter(x=>D.has(x.date)).reduce((a,x)=>a+(Number(x.total)||0),0);const nRep=S.reports.filter(x=>D.has(x.date)).length;
