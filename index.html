@@ -447,6 +447,15 @@ async function migrateGalbiSauce(){if(!S.cfgReady||!(S.recipes||[]).length){if((
   const r=S.recipes.find(x=>{const k=String(x.name||'').replace(/\s/g,'');return /갈비/.test(k)&&/쌀국수/.test(k)&&!/대량|배치|육수/.test(k)});
   if(r&&!(r.ing||[]).some(i=>/유린기/.test(i.n))){if(!await put('recipes',r.id,{...stripId(r),ing:[...(r.ing||[]),{n:'유린기소스',q:'10',u:'g'}],note:((r.note||'')+' · 12/17 유린기소스 10g 추가').replace(/^ · /,'')}))return}
   await putCfg({galbiSauce:1})}
+/* 12/17 원하: 쌀국수 아롱사태(삶은 후) 그릇당 40g → 46g (하프 20 → 23g, 같은 비율). 양파절임 레시피 1.5배 (양파 10.5kg·물 1.5L·식초 1.5L·설탕 1.2kg·라임소스 60g), 만듦도 1.5배(PREP_SCALE). 한 번만. */
+async function migrate1217(){if(!S.cfgReady||!(S.recipes||[]).length||!((S.cfg||{}).meat1212>=1)||!((S.cfg||{}).soup500>=1)){if((S.m17Try=(S.m17Try||0)+1)<30)setTimeout(()=>migrate1217().catch(()=>{}),3000);return}if((S.cfg||{}).m1217>=1)return;
+  for(const r of S.recipes){const k=String(r.name||'').replace(/\s/g,'');if(/대량|배치/.test(k)||r.cat==='단종')continue;let ch=false;
+    const ing=(r.ing||[]).map(i=>{if(/아롱사태/.test(i.n)&&/삶은/.test(i.n)){const q=Number(i.q);const t=q===40?46:q===20?23:null;if(t){ch=true;return {...i,q:typeof i.q==='number'?t:String(t)}}}return i});
+    if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/17 아롱사태 삶은 후 '+(/하프/.test(k)?'23g':'46g')).replace(/^ · /,'')}))return}
+  const o=S.recipes.find(r=>/양파절임/.test(r.name)&&/배치/.test(r.name))||S.recipes.find(r=>/양파절임/.test(r.name));
+  if(o){const base=(o.ing||[]).find(i=>/양파/.test(i.n)&&!/절임/.test(i.n));if(base&&Number(base.q)===7000){const ing=(o.ing||[]).map(i=>{const q=Number(i.q);if(!q)return i;const v=Math.round(q*1.5*100)/100;return {...i,q:typeof i.q==='number'?v:String(v)}});
+    if(!await put('recipes',o.id,{...stripId(o),ing,note:((o.note||'')+' · 12/17 1.5배 (양파 10.5kg)').replace(/^ · /,'')}))return}}
+  await putCfg({m1217:1})}
 async function migrateDrop1209(){if(!S.cfgReady||!(S.recipes||[]).length){if((S.d9Try=(S.d9Try||0)+1)<30)setTimeout(()=>migrateDrop1209().catch(()=>{}),3000);return}if((S.cfg||{}).drop1209>=2)return;
   for(const r of S.recipes){const k=String(r.name||'').replace(/\s/g,'');if(/대량|배치/.test(k)||r.cat==='단종')continue;if(!/똠얌|족발|랭쌥/.test(k))continue;
     if(!await put('recipes',r.id,{...stripId(r),cat:'단종',price:'',oldPrice:r.price||'',note:((r.note||'')+' · 12/9 메뉴에서 빠짐').replace(/^ · /,'')}))return}
@@ -639,7 +648,7 @@ async function migrateNv1214(){const P=(S.estMeta||{})._prices;if(!S.cfgReady||!
   for(const [id,b] of L)if(!has(id,b)&&!await put('ledger',id,b))return;
   if(!await addPrices(P,{'아워홈 쌀국수 육수(쇠고기맛)':{per:6.45,u:'g'}}))return;
   await putCfg({nv1214:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateCp1209()}catch(e){}try{await migrateShirt1209()}catch(e){}try{await migrateLed1210()}catch(e){}try{await migrateLed1211()}catch(e){}try{await migrateCp1211()}catch(e){}try{await migrateCp1213()}catch(e){}try{await migrateLed1213()}catch(e){}try{await fixVeg1212()}catch(e){}try{await migrateLed1214()}catch(e){}try{await migrateNv1214()}catch(e){}try{await migrateCp1215()}catch(e){}try{await migrateQty1216()}catch(e){}try{await migratePx1211()}catch(e){}try{await migratePx1211b()}catch(e){}try{await migratePx1211c()}catch(e){}try{await migrateBatch1212()}catch(e){}try{await migratePx1212()}catch(e){}try{await migrateMeat1212()}catch(e){}try{await migrateBatch1215()}catch(e){}try{await migrateBanxeo1215()}catch(e){}try{await migrateFill1215()}catch(e){}try{await migrateFill1215b()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateSoup500()}catch(e){}try{await migrateGalbiSauce()}catch(e){}try{await migrateDrop1209()}catch(e){}try{await migratePx1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateCp1209()}catch(e){}try{await migrateShirt1209()}catch(e){}try{await migrateLed1210()}catch(e){}try{await migrateLed1211()}catch(e){}try{await migrateCp1211()}catch(e){}try{await migrateCp1213()}catch(e){}try{await migrateLed1213()}catch(e){}try{await fixVeg1212()}catch(e){}try{await migrateLed1214()}catch(e){}try{await migrateNv1214()}catch(e){}try{await migrateCp1215()}catch(e){}try{await migrateQty1216()}catch(e){}try{await migratePx1211()}catch(e){}try{await migratePx1211b()}catch(e){}try{await migratePx1211c()}catch(e){}try{await migrateBatch1212()}catch(e){}try{await migratePx1212()}catch(e){}try{await migrateMeat1212()}catch(e){}try{await migrateBatch1215()}catch(e){}try{await migrateBanxeo1215()}catch(e){}try{await migrateFill1215()}catch(e){}try{await migrateFill1215b()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateSoup500()}catch(e){}try{await migrateGalbiSauce()}catch(e){}try{await migrate1217()}catch(e){}try{await migrateDrop1209()}catch(e){}try{await migratePx1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -898,7 +907,7 @@ function estParse(q,it){const s=String(q||'').replace(/,/g,'');let m;
    여기에 걸린 예상 재고 품목은 판매 쪽에서 빼지 않아요(중복 차감 없음). */
 /* 1배치 완성량 (12/6 원하: 육수는 물 더 넣고 소금 간해서 40L) */
 const BATCH_OUT={'쌀국수육수':40000};
-const PREP_SCALE={'양파절임':{n:'양파',g:7000}};
+const PREP_SCALE={'양파절임':{n:'양파',g:10500}};/* 12/17 원하: 양파절임 1.5배 → 양파 10.5kg */
 /* 레시피 재료 이름이 재고표 이름과 많이 다른 것 */
 const ING_ALIAS={'스파이시카레':'i016','카레가루매운맛':'i029','발효조미료':'i021','피쉬소스':'i027','노추':'i036','알후추':'i037','통후추':'i037','고추맛기름':'i011','굴소스':'i031','쇠고기다시다':'i033','소고기다시다':'i033','돼지가루':'i017','로띠무':'i017','비엣타이':'i025','아워홈':'i012','화유':'i015'};
 const nrm=x=>String(x||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
@@ -931,8 +940,8 @@ function estBuys(it,fromDate,fromAt){const kw=(it.match||[]).filter(Boolean);let
    메뉴 1개당 재료 사용량(예상 재고 단위). 레시피 비율에 12/1~5 판매와 구매량을 맞춰 잡은 시작값이고,
    실사 때마다 품목별 보정값(factor)이 실제 사용량에 맞춰 스스로 바뀌어요. */
 const MENU0={dish:{
- '보양':{e01:0.114,e09:0.125,e10:0.0679},'아롱스지':{e01:0.114,e02:0.115,e09:0.125,e10:0.0679},'등뼈':{e09:0.125,e10:0.0679},'왕갈비':{e01:0.114,e09:0.125,e10:0.0679},
- '불맛':{e03:0.192,e09:0.125,e10:0.0679},'하프':{e01:0.0571,e09:0.0624,e10:0.034},
+ '보양':{e01:0.1311,e09:0.125,e10:0.0679},'아롱스지':{e01:0.1311,e02:0.115,e09:0.125,e10:0.0679},'등뼈':{e09:0.125,e10:0.0679},'왕갈비':{e01:0.1311,e09:0.125,e10:0.0679},
+ '불맛':{e03:0.192,e09:0.125,e10:0.0679},'하프':{e01:0.0657,e09:0.0624,e10:0.034},
  '팟타이':{e14:1.03,e11:0.047,e09:0.0832,e17:0.00466,e18:0.0152},'타이거':{e14:1.03,e11:0.047,e09:0.0832,e05:1.7,e17:0.00466,e18:0.0152},'달걀새우':{e14:2.05,e11:0.047,e09:0.0832,e05:1.7,e17:0.00466,e18:0.0152},
  '분짜':{e03:0.192,e13:0.789,e12:0.0662},'면추가':{e12:0.0662},'푸팟퐁':{e14:2.05,e06:0.106},
  '팍풍':{e04:0.0715,e15:0.0855,e14:1.03},'카파오':{e04:0.153,e14:1.03,e19:0.0583},'볶음밥':{e07:0.0636,e05:0.849,e14:1.03},'반쎄오':{e07:0.0509,e03:0.192,e09:0.125},
