@@ -1137,7 +1137,44 @@ function estCard(){if(!S.mgr||!isAdm())return '';const its=[...S.est].sort((a,b)
     ${c?(()=>{const D=estShow(it,c.left);return `<span class="hrs ${low?'y':''}" style="min-width:70px;text-align:right">${D.n}<span class="mute" style="font-weight:400"> ${esc(D.u)}</span>${D.sub?`<br><span class="mute" style="font-size:11px;font-weight:400">${D.sub}</span>`:''}</span>`})():''}<button class="btn sm" data-a="estCount" data-id="${esc(it.id)}">실사</button></div>`}).join('');
   return `<div class="card"><h2 data-a="estToggle" style="cursor:pointer">예상 남은 양 <span class="cnt">${S.estOpen?'접기 ▲':'펼치기 ▼'}</span></h2>${S.estOpen?`${rows||'<p class="mute">추적할 재료가 없어요.</p>'}
   <p class="mute" style="margin-top:8px">실사한 양 + 그 뒤 가계부 구매 − 사용량. 판매를 올린 날은 실제 판매 × 메뉴별 재료량으로, 없는 날은 요일별 평균으로 빼요. 주 1회 실사를 넣으면 품목마다 보정값과 안전 여유가 스스로 바뀌어요. 추천 발주는 ‘이번 배송이 다음 배송까지 버틸 양 + 반나절 여유 − 남은 양’이에요(밤에 시키면 다음 날 아침 도착, 토요일 배송 없음).${salesDays().length?' 판매 반영 '+salesDays().length+'일 (마지막 '+salesDays().slice(-1)[0].slice(5).replace('-','/')+')':''}</p>
-  <div class="act"><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer">판매 캡처 올리기<input type="file" id="shotFile" accept="image/*" multiple hidden></label><button class="btn sm" data-a="salesManual">직접 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
+  <div class="act"><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer">판매 캡처 올리기<input type="file" id="shotFile" accept="image/*" multiple hidden></label><button class="btn sm" data-a="salesManual">직접 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button><button class="btn sm" data-a="accCheck">맞는지 점검</button></div>`:''}</div>`}
+/* 12/20 원하: 앱 쓴 지 좀 됐는데 재고·만듦·입력 누락이 실제와 맞아가는지 → 한 화면 점검 + 복사(Claude에게 붙여넣기) */
+function accReport(){const md=k=>Number(k.slice(5,7))+'/'+Number(k.slice(8));const now=new Date();const T=[],H=[];
+  const its=[...(S.est||[])].sort((a,b)=>(a.order??99)-(b.order??99));const good=[],bad=[],none=[],old=[];
+  for(const it of its){const h=(it.hist||[]).filter(x=>x.est!=null&&x.qty!=null);if(!it.base||!h.length){none.push(it);continue}
+    const errs=h.slice(0,3).map(x=>Math.abs(x.est-x.qty)/Math.max(Number(x.used)||0,Number(x.qty)||0,.001));const e=errs.reduce((a,b)=>a+b,0)/errs.length;
+    const r={it,e,h,f:Number(it.factor)||1,age:(Date.now()-(it.base.at||0))/864e5};(e<.2?good:bad).push(r);if(r.age>=14)old.push(r)}
+  bad.sort((a,b)=>b.e-a.e);const pct=e=>Math.round(e*100)+'%';
+  /* 전체 평균 오차 (12/23 원하): 품목마다 최근 실사 3번 평균 → 품목 평균. 실사 2번 이상인 품목은 첫 실사 오차 → 마지막 실사 오차로 보정이 좋아지는지 */
+  const all=[...good,...bad];const avg=all.length?all.reduce((x,r)=>x+r.e,0)/all.length:null;
+  const eOf=x=>Math.abs(x.est-x.qty)/Math.max(Number(x.used)||0,Number(x.qty)||0,.001);const tr=all.filter(r=>r.h.length>=2);
+  const first=tr.length?tr.reduce((x,r)=>x+eOf(r.h[r.h.length-1]),0)/tr.length:null,lastE=tr.length?tr.reduce((x,r)=>x+eOf(r.h[0]),0)/tr.length:null;
+  const line=r=>{const x=r.h[0];return `${r.it.name}: ${md(x.date)} 실사 ${fmtQ(x.qty,r.it.unit)} / 앱 예상 ${fmtQ(x.est,r.it.unit)} (오차 ${pct(r.e)}, 실사 ${r.h.length}번, 보정 ${r.f.toFixed(2)}${r.f>=1.3?' 레시피 계산보다 실제로 더 씀':r.f<=.77?' 레시피 계산보다 실제로 덜 씀':''})`};
+  T.push(`[비엣남 앱 점검 ${now.getMonth()+1}/${now.getDate()}]`);
+  T.push(avg==null?'전체 평균 오차: 아직 실사 기록이 없어요':`전체 평균 오차 ${pct(avg)} (실사한 ${all.length}개 품목, 품목마다 최근 실사 3번 평균)`+(tr.length?`\n보정 효과: 실사 2번 이상 ${tr.length}개 품목, 첫 실사 오차 ${pct(first)} → 마지막 실사 오차 ${pct(lastE)}`:''));
+  T.push(`\n■ 예상 재고 (실사와 비교) · 잘 맞음 ${good.length} · 틀림 ${bad.length} · 실사 없음 ${none.length}`);
+  if(bad.length)T.push('틀린 품목 (오차 20% 이상):\n'+bad.map(r=>'- '+line(r)).join('\n'));
+  if(good.length)T.push('잘 맞는 품목:\n'+good.map(r=>'- '+line(r)).join('\n'));
+  if(none.length)T.push('실사 기록 없음: '+none.map(it=>it.name).join(', '));
+  if(old.length)T.push('2주 넘게 안 센 품목: '+old.map(r=>r.it.name+' ('+md(r.it.base.date)+')').join(', '));
+  /* 판매 */
+  const up=new Set(Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7)));const miss=[];
+  for(let i=1;i<=21;i++){const k=dkey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-i));if(k<'2026-12-06')break;if(!up.has(k))miss.push(k)}
+  T.push(`\n■ 판매 입력 (최근 3주) · 빠진 날 ${miss.length}일`+(miss.length?': '+miss.reverse().map(md).join(', '):'')+(up.size?` · 마지막 ${md([...up].sort().slice(-1)[0])}`:''));
+  /* 가계부 구매 */
+  const L=(S.estLed||[]).filter(x=>x.date);const ld=[...new Set(L.map(x=>String(x.date)))].sort();const last=ld.slice(-1)[0];
+  const src={};for(const x of L)if(String(x.date)>=dkey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-14))){const v=x.vendor||x.store||x.where||x.source||'기타';const k=String(v).split('·')[0].trim().slice(0,12);(src[k]=src[k]||new Set()).add(md(String(x.date)))}
+  const gap=[];for(let i=1;i<=14;i++){const k=dkey(new Date(now.getFullYear(),now.getMonth(),now.getDate()-i));if(!ld.includes(k))gap.push(k)}
+  T.push(`\n■ 가계부 구매 · 마지막 ${last?md(last):'없음'} · 최근 2주 구매 없는 날 ${gap.length}일${gap.length?': '+gap.reverse().map(md).join(', '):''}`);
+  const sv=Object.entries(src);if(sv.length)T.push('최근 2주 거래처별 날짜: '+sv.map(([k,s])=>k+' '+[...s].sort().join('·')).join(' / '));
+  /* 만듦 */
+  const P=prepUses();const pl=[];for(const x of S.preps||[]){const lg=(x.log||[]).filter(l=>l.at>Date.now()-14*864e5);const m=(P.miss[x.id]||[]).map(n=>String(n).replace(/\(.*?\)/g,''));
+    pl.push(`- ${x.name}: 2주 ${lg.length}번${lg.length?' (마지막 '+md(dkey(new Date(Math.max(...lg.map(l=>l.at)))))+')':''}${!P.out[x.id]?' · 레시피 못 찾아 재료 안 뺌':''}${m.length?' · 못 빼는 재료: '+m.join(', '):''}`)}
+  if(pl.length)T.push('\n■ 소스·육수 만듦 (최근 2주)\n'+pl.join('\n'));
+  /* 재고표 */
+  const st=S.stockDoc||{};const tt=st.t||{};const oc=(S.orders||[]).length;const fresh=(S.orders||[]).filter(o=>(tt[o.id]||0)>Date.now()-7*864e5).length;
+  T.push(`\n■ 재고표 · 품목 ${oc}개 중 최근 7일 안에 수량 적은 품목 ${fresh}개`);
+  return T.join('\n')}
 const EST_MAP={d01:'ed01',d02:'ed02',d03:'ed03',d04:'ed04',d05:'ed05',d06:'ed06',d07:'ed07',d08:'ed08',d09:'ed09',d10:'ed10',i042:'e09',i054:'e10',i055:'e11',i056:'e12',i057:'e13',i062:'e15',i064:'e14',i070:'e17',i071:'e18',i084:'e01',i085:'e05',i087:'e03',i088:'e04',i089:'e07',i090:'e06',i102:'e02',i020:'e08',i028:'e16',i114:'e19'};
 function estDays(o){if(!S.est||!S.est.length)return '';const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it||!it.base)return '';const c=estCalc(it);if(!c||c.daysLeft==null)return '';const d=Math.max(0,c.daysLeft);const need=needDays(it);return ` <span class="mute" style="font-size:11px;font-weight:400;${d<need?'color:#b45309':''}">약 ${d<10?d.toFixed(1):Math.round(d)}일치</span>`}
 /* 주간 실사: 정한 요일(기본 월)에, 계산이 많이 틀렸던 품목·처음 품목·3주 넘게 안 센 품목만 */
@@ -1397,6 +1434,8 @@ const A={
     sheet(esc(o.name)+' 발주 기준',form([['mn','이 수량 이하면 빨간 ‘발주’ ('+(o.unit||'개')+')',o.min??'','number','비우면 수량 기준 없음 (부족 버튼만)']],'<button class="btn pri" data-a="saveMin">저장</button>'))},
   async saveMin(){const o=S.orders.find(x=>x.id===S.sel);if(!o)return;const m=v('mn');if(await put('orders',o.id,{...stripId(o),min:m===''?null:Number(m)})){close();toast('바꿨어요')}},
   estToggle(){S.estOpen=!S.estOpen;ls.set('vn-estOpen',S.estOpen);render()},
+  accCheck(){const t=accReport();sheet('앱 기록이 실제와 맞는지',`<p class="mute">예상 재고는 실사 때 ‘앱이 계산한 양’과 ‘실제로 센 양’을 비교해요. 판매·가계부·만듦이 빠진 날이 있으면 예상이 틀려져요.</p><pre style="white-space:pre-wrap;font-size:13px;line-height:1.5;background:#f6f6f6;padding:10px;border-radius:10px">${esc(t)}</pre><div class="act"><button class="btn pri" data-a="accCopy">복사 (Claude에게 붙여넣기)</button></div>`)},
+  accCopy(){copy(accReport(),'점검 결과를 복사했어요. Claude에게 붙여넣어 주세요')},
   estInfo(b){const it=S.est.find(x=>x.id===b.dataset.id);if(!it)return;const c=estCalc(it);const f=Number(it.factor)||1;
     const Rr=rateOf(it);const ro=c?recOrder(it,c):null;sheet(esc(it.name),`<p class="mute">하루 사용량 ${fmtQ(Rr.avg,it.unit)} (${Rr.src==='sales'?'최근 판매 '+Rr.n+'일 기준, 요일별로 다르게 계산':'입력값, 판매를 5일 이상 올리면 판매 기준으로 바뀌어요'}) × 보정 ${f.toFixed(2)} = <b>${fmtQ(Rr.avg*f,it.unit)}</b> / 일<br>발주 기준: 배송 ${needDays(it)}일 + 안전 여유 ${safetyDays(it)}일${ro?` → <b style="color:var(--red)">추천 ${ro.n}${ro.u}</b>`:''}</p>
     ${c?`<div class="ing"><span>실사 (${esc(it.base.date)})</span><b>${fmtQ(it.base.qty,it.unit)}</b></div><div class="ing"><span>이후 구매</span><b>+${fmtQ(c.buy.sum,it.unit)}</b></div><div class="ing"><span>예상 사용 (${c.days.toFixed(1)}일)</span><b>−${fmtQ(c.use,it.unit)}</b></div><div class="ing"><span><b>예상 남은 양</b></span><b>${fmtQ(Math.max(0,c.left),it.unit)}</b></div>
