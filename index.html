@@ -257,19 +257,19 @@ function listen(key,q,fn){subs[key]&&subs[key]();subs[key]=q.onSnapshot(fn,e=>fa
 const docs=s=>s.docs.map(d=>({id:d.id,...d.data()}));
 const isAdm=()=>!FB||S.admin;
 const isOwner=()=>!FB||(!!S.email&&(S.admins||[])[0]===S.email);
-function subMonth(){if(!db)return syncLocal();listen('punches',db.collection('punches').where('month','==',S.month),s=>{S.punches=docs(s);render()});
-  listen('repDone',db.collection('reportsDone').where('month','==',S.month),s=>{S.repDone=docs(s);render()});
-  if(isAdm()){listen('ledger',db.collection('ledger').where('month','==',S.month),s=>{S.ledger=docs(s);render()});
-    listen('reports',db.collection('reports').where('month','==',S.month),s=>{S.reports=docs(s);render()})}}
-function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger').where('date','>=',dkey(new Date(Date.now()-120*864e5))),s=>{S.estLed=docs(s);S.ledOk=true;render()});for(const c of ADMIN_COLS)listen(c,c==='recipes'&&FB&&!isOwner()?db.collection(c).where('pub','==',true):db.collection(c),s=>{const l=docs(s);if(c==='est'){S.estMeta=Object.fromEntries(l.filter(x=>x.id.startsWith('_')).map(x=>[x.id,x]));S.est=l.filter(x=>!x.id.startsWith('_'))}else S[c]=l;render()});
-  if(FB)listen('wages',db.collection('wages'),s=>{S.wages=Object.fromEntries(docs(s).map(d=>[d.id,d]));render()});subMonth()}
+function subMonth(){if(!db)return syncLocal();listen('punches',db.collection('punches').where('month','==',S.month),s=>{S.punches=docs(s);draw()});
+  listen('repDone',db.collection('reportsDone').where('month','==',S.month),s=>{S.repDone=docs(s);draw()});
+  if(isAdm()){listen('ledger',db.collection('ledger').where('month','==',S.month),s=>{S.ledger=docs(s);draw()});
+    listen('reports',db.collection('reports').where('month','==',S.month),s=>{S.reports=docs(s);draw()})}}
+function subAdmin(){if(!db)return;listen('estLed',db.collection('ledger').where('date','>=',dkey(new Date(Date.now()-120*864e5))),s=>{S.estLed=docs(s);S.ledOk=true;draw()});for(const c of ADMIN_COLS)listen(c,c==='recipes'&&FB&&!isOwner()?db.collection(c).where('pub','==',true):db.collection(c),s=>{const l=docs(s);if(c==='est'){S.estMeta=Object.fromEntries(l.filter(x=>x.id.startsWith('_')).map(x=>[x.id,x]));S.est=l.filter(x=>!x.id.startsWith('_'))}else S[c]=l;draw()});
+  if(FB)listen('wages',db.collection('wages'),s=>{S.wages=Object.fromEntries(docs(s).map(d=>[d.id,d]));draw()});subMonth()}
 function unsubAdmin(){for(const k of [...ADMIN_COLS,'wages','ledger','reports','estLed'])if(subs[k]){subs[k]();delete subs[k]}S.recipes=[];S.est=[];S.estLed=[];S.ledOk=false;S.wages={};S.ledger=[];S.reports=[]}
 function subDay(){if(!db)return syncLocal();
-  listen('checks',db.collection('checks').where('date','==',S.today),s=>{S.checks=docs(s);render()});
-  listen('waste',db.collection('stock').where('wd','>=',dkey(new Date(Date.now()-120*864e5))),s=>{S.waste=docs(s);S.wasteOk=true;render()});
-  listen('silPub',db.collection('store').doc('silsa'),s=>{S.pub=s.exists?s.data():null;S.pubOk=true;render()});
-  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;S.stockReady=true;render();if(S.mgr&&migrated){clearTimeout(sbT);sbT=setTimeout(()=>syncBases().catch(()=>{}),3000)}return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},t:prev.d.t||{},n:prev.d.n||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;S.stockReady=true;render()});
-  listen('memos',db.collection('memos').orderBy('at','desc').limit(30),s=>{S.memos=docs(s);render()})}
+  listen('checks',db.collection('checks').where('date','==',S.today),s=>{S.checks=docs(s);draw()});
+  listen('waste',db.collection('stock').where('wd','>=',dkey(new Date(Date.now()-120*864e5))),s=>{S.waste=docs(s);S.wasteOk=true;draw()});
+  listen('silPub',db.collection('store').doc('silsa'),s=>{S.pub=s.exists?s.data():null;S.pubOk=true;draw()});
+  listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;S.stockReady=true;draw();if(S.mgr&&migrated){clearTimeout(sbT);sbT=setTimeout(()=>syncBases().catch(()=>{}),3000)}return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},t:prev.d.t||{},n:prev.d.n||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;S.stockReady=true;draw()});
+  listen('memos',db.collection('memos').orderBy('at','desc').limit(30),s=>{S.memos=docs(s);draw()})}
 async function boot(){
   let api=null;const fc=window.FIREBASE_CONFIG;
   if(fc&&fc.apiKey&&window.firebase){FB=true;try{firebase.initializeApp(fc);const au=firebase.auth();await au.getRedirectResult().catch(()=>null);
@@ -277,9 +277,9 @@ async function boot(){
       au.onAuthStateChanged(u=>checkAdmin(u))}catch(e){api=null;toast('서버 연결에 실패했어요')}}
   else try{api=window.claude&&window.claude.use?await Promise.race([window.claude.use('db'),new Promise(r=>setTimeout(()=>r(null),10000))]):null}catch(e){api=null}
   if(api){db=api;S.mode='shared';
-    for(const c of COLS)if(!FB||!ADMIN_COLS.includes(c))listen(c,db.collection(c),s=>{S[c]=docs(s);render()});
+    for(const c of COLS)if(!FB||!ADMIN_COLS.includes(c))listen(c,db.collection(c),s=>{S[c]=docs(s);draw()});
     if(!FB)subAdmin();else checkAdmin(firebase.auth().currentUser);
-    listen('cfg',db.collection('store').doc('config'),s=>{S.cfg=s.exists?s.data():{};S.cfgReady=true;render()});
+    listen('cfg',db.collection('store').doc('config'),s=>{S.cfg=s.exists?s.data():{};S.cfgReady=true;draw()});
     subMonth();subDay();
   }else{S.mode='local';loadLocal()}
   try{const sp=window.claude&&window.claude.use?await window.claude.use('sample'):null;if(sp){const lim=await sp.limits().catch(()=>null);if(lim&&lim.images){AI=sp;AIlim=lim.images}}}catch(e){}
@@ -848,7 +848,11 @@ function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est|
 /* 가계부 품목 줄 → 재고표 품목 (이름이 같거나, 한 품목만 겹칠 때) */
 /* 명세서 이름이 재고표 이름과 전혀 다른 것 */
 const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i,'i032'],[/식용유|대두유|콩기름/,'i065'],[/깐풍기/,'i092']];
-function ledOrd(n){if(/김밥말이/.test(String(n||'')))return null;{const a=LED_ALIAS.find(([re])=>re.test(String(n||'')));if(a){const o=S.orders.find(z=>z.id===a[1]);if(o)return o}}const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
+/* 같은 이름은 한 번만 맞춰 보고 기억해요 (재고표 품목 이름이 바뀌면 새로). 가계부 줄 × 재고표 품목만큼 불려서, 매번 계산하면 앱이 멈춰요 */
+let loK=null,loS='',loM=null,loI=null;
+function ledOrd(n){if(loK!==S.orders){loK=S.orders;loI=new Map(S.orders.map(o=>[o.id,o]));const g=JSON.stringify(S.orders.map(o=>[o.id,o.name]));if(g!==loS||!loM){loS=g;loM=new Map()}}
+  const k=String(n||'');if(!loM.has(k)){const o=ledOrd0(n);loM.set(k,o?o.id:null)}const id=loM.get(k);return id==null?null:loI.get(id)||null}
+function ledOrd0(n){if(/김밥말이/.test(String(n||'')))return null;{const a=LED_ALIAS.find(([re])=>re.test(String(n||'')));if(a){const o=S.orders.find(z=>z.id===a[1]);if(o)return o}}const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
   const ex=S.orders.filter(o=>nm(o)===n);if(ex.length===1)return ex[0];const c=S.orders.filter(o=>{const a=nm(o);return a.length>=2&&(n.includes(a)||a.includes(n))});if(c.length===1)return c[0];if(c.length>1)return null;
   const h=n.replace(/\(.*?\)/g,'').replace(/[^가-힣]/g,'');let best=0,hit=[];for(const o of S.orders){const a=nm(o).replace(/[^가-힣]/g,'');if(a.length<2)continue;const l=lcs(h,a);if(l<2||l/a.length<.6)continue;if(l>best){best=l;hit=[o]}else if(l===best)hit.push(o)}return hit.length===1?hit[0]:null}
 function lcs(a,b){let m=0;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){let k=0;while(a[i+k]&&a[i+k]===b[j+k])k++;if(k>m)m=k}return m}
@@ -858,13 +862,16 @@ function ordQty(o,q){const s=String(q||'').replace(/,/g,'');const m=s.match(/-?[
   if((kg||g)&&p){const per=p[2].toLowerCase()==='kg'?+p[1]:p[1]/1000;const w=s.match(/([\d.]+)\s*(kg|k(?![a-z])|g(?![a-z]))\s*(?:[x×*]\s*(\d+))?/i);const wn=w?+w[1]*(w[3]?+w[3]:1):n;return (g?wn/1000:wn)/per}
   if((kg||g)&&!/kg|g\b/i.test(u)){const x=s.match(/[x×*]\s*(\d+)/i)||s.match(/(\d+)\s*(개|봉|팩|통|병|캔|박스|box|b|ea)(?![가-힣a-z])/i);return x?+x[1]:1}return n}
 /* 카톡 발주(금액 없음)는 들어온 양으로 바로 더하고, 며칠 안에 같은 품목이 든 명세서·영수증이 들어오면 그걸로 대신해요 (중복 x) */
-let blK=null,blV=null;
-function buyLed(){const L=S.estLed||[];if(blK===L&&blV)return blV;blK=L;const ids=x=>new Set((x.items||[]).map(i=>{const o=ledOrd(i.n);return o?o.id:String(i.n).replace(/\s/g,'')}));
+let blK=null,blO=null,blV=null;
+function buyLed(){const L=S.estLed||[];if(blK===L&&blO===S.orders&&blV)return blV;blK=L;blO=S.orders;const ids=x=>new Set((x.items||[]).map(i=>{const o=ledOrd(i.n);return o?o.id:String(i.n).replace(/\s/g,'')}));
   const real=L.filter(x=>x.source!=='발주').map(x=>({d:String(x.date),ids:ids(x)}));
   return blV=L.filter(x=>{if(x.source!=='발주')return true;const d0=String(x.date),d1=dkey(new Date(new Date(d0+'T00:00').getTime()+3*864e5));const my=[...ids(x)];if(!my.length)return true;
     return !real.some(r=>r.d>=d0&&r.d<=d1&&my.filter(k=>r.ids.has(k)).length*2>=my.length)})}
-function ordBuys(o,T){let sum=0;const fd=dkey(new Date(T));for(const x of buyLed()){const d=String(x.date||'');if(d<fd||(d===fd&&(x.at||0)<=T))continue;
-  for(const i of x.items||[]){const t=ledOrd(i.n);if(t&&t.id===o.id){const q=ordQty(o,i.q);if(isFinite(q))sum+=q}}}return sum}
+let obK=null,obO=null,obV=null;
+function buysByOrd(){const L=buyLed();if(obK===L&&obO===S.orders)return obV;const m={};
+  for(const x of L)for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q);if(isFinite(q))(m[t.id]=m[t.id]||[]).push({d:String(x.date||''),at:x.at||0,q})}
+  obK=L;obO=S.orders;return obV=m}
+function ordBuys(o,T){let sum=0;const fd=dkey(new Date(T));for(const x of buysByOrd()[o.id]||[])if(x.d>fd||(x.d===fd&&x.at>T))sum+=x.q;return sum}
 /* 아직 실사 두 번이 없는 품목: 최근 120일 가계부 구매량으로 하루 사용량 시작값 */
 let r0m=null,r0k=null;
 function ordRate0(o){const k=[S.estLed,S.orders];if(!r0m||r0k[0]!==k[0]||r0k[1]!==k[1]){r0k=k;r0m={};const acc={};
@@ -896,7 +903,10 @@ function wasteCard(){const from=dkey(new Date(Date.now()-6*864e5));const l=S.was
   return `<div class="card"><h2>폐기 · 직원 식사 <span class="cnt">오늘 ${td.length}건</span></h2><p class="mute">버린 재료나 직원이 먹은 양을 적으면 남은 재고에서 빼요. 포스에 찍은 식사는 이미 판매로 빠지니 적지 마세요.</p>
   ${show.map(x=>`<div class="row"><span class="grow"><b>${esc(x.n)}</b> ${esc(x.qt)}<br><span class="mute">${W_KIND[x.kind]} · ${Number(x.wd.slice(5,7))}/${Number(x.wd.slice(8))}${x.by?' · '+esc(x.by):''}${x.memo?' · '+esc(x.memo):''}</span></span><button class="ghost" data-a="wDel" data-id="${esc(x.id)}">지우기</button></div>`).join('')}
   <div class="act"><button class="btn pri" data-a="wAdd" data-k="waste">+ 폐기</button><button class="btn pri" data-a="wAdd" data-k="meal">+ 직원 식사</button>${l.length>td.length||S.wAll?`<button class="btn" data-a="wAll">${S.wAll?'오늘만':'최근 7일 '+l.length+'건'}</button>`:''}</div></div>`}
-function autoVal(o){const L=ordEst(o);if(L){const c=estCalc(L.it);if(!c)return null;return Math.max(0,c.left)/L.per}
+/* 화면을 한 번 그리는 동안만 기억 (rMemo는 render가 켜고 꺼요) */
+let rMemo=null;
+function autoVal(o){if(!rMemo)return autoVal0(o);const k='a:'+o.id;if(!rMemo.has(k))rMemo.set(k,autoVal0(o));return rMemo.get(k)}
+function autoVal0(o){const L=ordEst(o);if(L){const c=estCalc(L.it);if(!c)return null;return Math.max(0,c.left)/L.per}
   /* 메뉴와 연결 안 된 품목: 실사 두 번 사이에 줄어든 양으로 하루 사용량(rate)을 스스로 배워서 깎아요 */
   const r=Number(o.rate)||ordRate0(o);const v=(S.stockDoc.c||{})[o.id];if(v==null||v===''||!isFinite(Number(v)))return null;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)return null;const b=ordBuys(o,T);const pt=prepTake('o',o.id,T).sum+ordWaste(o,T);if(!r&&!b&&!pt)return null;return Math.max(0,Number(v)+b-pt-r*Math.max(0,(Date.now()-T)/864e5))}
 /* 남은 수량: 방금(30분 안) 넣은 값은 그대로, 그 뒤로는 실사값에서 사용량을 깎고 입고를 더한 자동 예상값 */
@@ -908,15 +918,17 @@ const itemsOf=g=>S.orders.filter(o=>o.grp===g).sort((a,b)=>(a.order??99)-(b.orde
 
 /* ---------- 화면 ---------- */
 let keepTok=null;
+/* 서버에서 자료가 연달아 와도 (켤 때 15번쯤) 화면은 모아서 한 번만 그려요 */
+let drawT=null;function draw(){if(!drawT)drawT=setTimeout(()=>{drawT=null;render()},80)}
 const STAFF_TABS=['home','time','silsa','prep','waste'];const SUB_TAB=()=>S.mgr?{silsa:'order',waste:'order',prep:'home'}:{silsa:'home',waste:'home',prep:'home'};
-function render(){
+function render(){clearTimeout(drawT);drawT=null;
   $('#lock').classList.toggle('on',S.mgr);$('#lock').textContent=S.mgr?(FB?'관리자 로그아웃':'관리자 켜짐'):(FB?'관리자 로그인':'관리자');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(SUB_TAB()[S.tab]||S.tab)));
   if(S.mode==='wait')return;
   document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.tab!=='home'&&b.dataset.tab!=='time')b.hidden=!S.mgr});$('#nav').style.gridTemplateColumns=`repeat(${S.mgr?6:2},1fr)`;if(!S.mgr&&!(canOps()?STAFF_TABS:['home','time']).includes(S.tab))S.tab='home';
   const f={home,time,order,recipe,more,ledger,silsa,prep:()=>backBtn()+prepCard(),waste:()=>(S.mgr?ordTabs():backBtn())+wasteCard()}[S.tab];
-  if(S.mgr&&FB&&isOwner()){saveCostSnap();pubSilsa()}
-  const html=f()+`<p class="mode">${S.mode==='shared'?'가게 공용 저장소에 저장돼요':'이 기기에만 저장돼요'}</p>`;
+  let html;const m0=rMemo;rMemo=new Map();try{if(S.mgr&&FB&&isOwner()){saveCostSnap();pubSilsa()}
+  html=f()+`<p class="mode">${S.mode==='shared'?'가게 공용 저장소에 저장돼요':'이 기기에만 저장돼요'}</p>`}finally{rMemo=m0}
   const a=document.activeElement;
   if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&a.id&&$('#app').contains(a)){
     /* 입력 중인 칸은 그대로 두고 나머지만 바꿔요 (한글 조합이 끊기지 않게) */
@@ -1094,11 +1106,11 @@ function guessDish(name,T){const n=nmz(name);if(T.alias[name]!=null)return T.ali
 function salesUse(sd,T){T=T||menuT();const out={};const add=(dk,m)=>{for(const [e,q] of Object.entries(T.dish[dk]||{}))out[e]=(out[e]||0)+q*m};
   for(const [name,qty] of Object.entries(sd.items||{})){const k=T.alias[name]!=null?T.alias[name]:guessDish(name,T);if(!k||k==='_none')continue;
     if(T.sets[k])for(const [dk,m] of Object.entries(T.sets[k]))add(dk,m*qty);else add(k,qty)}return out}
-const salesDays=()=>[...new Set([...Object.keys(SALES0),...Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7))])].sort();
-function coveredSet(){const T=menuT();const s=new Set();for(const d of Object.values(T.dish))for(const e of Object.keys(d))s.add(e);return s}
-let _ucache={key:'',map:{}};
-function useByDay(){const key=JSON.stringify(Object.keys(S.estMeta||{}).map(k=>[k,(S.estMeta[k]||{}).at]));if(_ucache.key===key)return _ucache.map;
-  const T=menuT();const map={};for(const d of salesDays())map[d]=salesUse(salesDoc(d),T);_ucache={key,map};return map}
+/* est 문서가 새로 오면 S.estMeta가 통째로 바뀌므로, 그대로면 지난 계산을 다시 써요 */
+const byMeta=f=>{let k=null,v=null;return()=>{if(k!==S.estMeta||!v){k=S.estMeta;v=f()}return v}};
+const salesDays=byMeta(()=>[...new Set([...Object.keys(SALES0),...Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7))])].sort());
+const coveredSet=byMeta(()=>{const T=menuT();const s=new Set();for(const d of Object.values(T.dish))for(const e of Object.keys(d))s.add(e);return s});
+const useByDay=byMeta(()=>{const T=menuT();const map={};for(const d of salesDays())map[d]=salesUse(salesDoc(d),T);return map});
 /* 요일별 하루 사용량: 최근 8주 판매가 5일 이상 있으면 판매 기준, 아니면 입력해 둔 하루 사용량 */
 function rateOf(it){const U=useByDay();const cov=coveredSet().has(it.id);const days=salesDays().slice(-56);
   if(!cov||days.length<5)return{src:'set',avg:Number(it.perDay)||0,wd:null};
@@ -1107,7 +1119,8 @@ function rateOf(it){const U=useByDay();const cov=coveredSet().has(it.id);const d
   return{src:'sales',avg,wd,n:days.length}}
 const rateOn=(R,t)=>R.wd?R.wd[new Date(t).getDay()]:R.avg;
 /* to: 지난 시각 기준으로 계산 (직원이 센 실사를 나중에 관리자 앱이 반영할 때) */
-function estCalc(it,to){const f=Number(it.factor)||1;if(!it.base)return null;const R=rateOf(it);const U=useByDay();const cov=coveredSet().has(it.id);const pm=prepUses().est.has(it.id);
+function estCalc(it,to){if(!rMemo||to)return estCalc0(it,to);const k='e:'+it.id;if(!rMemo.has(k))rMemo.set(k,estCalc0(it));return rMemo.get(k)}
+function estCalc0(it,to){const f=Number(it.factor)||1;if(!it.base)return null;const R=rateOf(it);const U=useByDay();const cov=coveredSet().has(it.id);const pm=prepUses().est.has(it.id);
   const b=it.base,now=to||Date.now(),days=Math.max(0,(now-b.at)/864e5),buy=estBuys(it,b.date,b.at,to);let use=0,sd=0;
   for(let t=b.at;t<now;){const d=new Date(t);const dk=dkey(d);const nx=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1).getTime();const end=Math.min(nx,now);
     if(pm){}else if(cov&&dk>b.date&&U[dk]){use+=(U[dk][it.id]||0)*f*(to&&end<nx?openDays(t,end):1);sd++}else use+=rateOn(R,t)*f*(end-t)/864e5;t=end}
