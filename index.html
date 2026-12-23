@@ -1208,7 +1208,7 @@ function ingCost(i,seen){const n=String(i.n);if(/아롱사태/.test(n)&&/삶은/
 /* 12/11: 세트 메뉴 안의 '메뉴 N인분' 줄은 그 메뉴 레시피 원가로. 보양쌀국수 0.5인분은 하프쌀국수 레시피가 있으면 그걸로 */
 /* 메뉴 한 줄 원가: kg·L로 잘못 적혀 메뉴 값의 2배가 넘으면 g·ml로 봐요 (예: 연유 20kg → 20g) */
 /* 단가 없음 이유 (원가 상세 화면에 보여줘요) */
-function missWhy(i){const a=ingAmt(i)||{};const n=String(i.n);if(/자체제조/.test(n))return '같은 이름의 대량(배치) 레시피를 못 찾음';const xp=priceOf(n)||priceLike(n);if(!xp)return '엑셀 단가에 이 이름 없음 · 가계부에도 없음';return '단위가 안 맞음: 레시피 '+(a.q??'')+(a.u||'(단위 없음)')+' / 단가 '+(xp.u||'')+'당'}
+function missWhy(i){const a=ingAmt(i)||{};const n=String(i.n);const xp=priceOf(n)||priceLike(n);if(/자체제조/.test(n)&&!xp)return '같은 이름의 대량(배치) 레시피를 못 찾음 · 재료단가에도 없음';if(!xp)return '엑셀 단가에 이 이름 없음 · 가계부에도 없음';return '단위가 안 맞음: 레시피 '+(a.q??'')+(a.u||'(단위 없음)')+' / 단가 '+(xp.u||'')+'당'}
 function lineCost(i,price,seen){let c=ingCost(i,seen);if(c!=null&&price&&c>price*2){if(/^(kg|l)$/i.test(String(i.u||'')))c=c/1000;else{const c2=ingCost({...i,u:'g'},seen);if(c2!=null&&c2<=price*2)c=c2}}return c}
 function dishCost(name,q,seen){const k=nrm(name);const R=(S.recipes||[]).filter(r=>!/대량|배치/.test(r.name));
   const sum=r=>{if(seen.has(r.id))return null;let c=0;const pr=Number(String(r.price||'').replace(/[^\d]/g,''))||0;for(const i of r.ing||[]){const sn=new Set(seen);sn.add(r.id);const x=lineCost(i,pr,sn);if(x!=null)c+=x}return c};
@@ -1231,10 +1231,12 @@ function ingCost1(i,seen=new Set()){const a=ingAmt(i);if(!a)return 0;const u=Str
   const xp=/자체제조/.test(i.n)?null:priceOf(i.n);if(xp&&Number(xp.per)===0&&xp.per!=='')return 0;if(xp&&Number(xp.per)>0){const pu=String(xp.u||'').toLowerCase();if(g!=null&&/^(g|ml)$/.test(pu))return xp.per*g;if(g==null&&!/^(g|ml)$/.test(pu))return xp.per*a.q;if(g==null&&/^(g|ml)$/.test(pu)){const e=EACH_G.find(([rx])=>rx.test(i.n));if(e)return xp.per*e[1]*a.q;if(!u)return xp.per*a.q}if(g!=null&&!/^(g|ml)$/.test(pu)){const sz=hintSize(i.n)||hintSize(Object.keys((((S.estMeta||{})._prices||{}).items)||{}).find(m=>nrm(m)===nrm(i.n))||'');if(sz)return xp.per*g/sz}}
   /* 자체제조 표시가 없어도 같은 이름 대량 레시피가 있으면 그 배치 원가 (예: 간장소스) */
   if(!/자체제조/.test(i.n)&&g!=null&&/소스|육수|반죽|절임|양념/.test(i.n)){const b=batchCostPerG(nrm(i.n),new Set(seen));if(b&&b.per>0)return b.per*g}
-  if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);if(!b||g==null)return null;
+  if(/자체제조/.test(i.n)){const b=batchCostPerG(String(i.n).replace(/\(.*?\)/g,'')||i.n,seen)||batchCostPerG((String(i.n).match(/\((.*?)·?자체제조/)||[])[1]||'',seen);const xp=priceOf(i.n);const pu=String((xp||{}).u||'').toLowerCase();
+    /* 12/24: 배치 레시피를 못 찾으면 재료단가 탭의 단가로. 단위 칸이 비어 있으면 10 이상일 때만 g로 봐요 (예: 간장소스 120) */
+    const gg=g!=null?g:!u&&a.q>=10?a.q:null;if(gg==null)return xp&&Number(xp.per)>0&&u&&pu===u?xp.per*a.q:null;
     /* 12/9: 배치 재료 중 단위가 어긋난 줄이 있으면 배치 원가가 수십 배로 튀어요 → 엑셀 단가(쌀국수 육수는 37L 기준이라 40L로 환산)로 대신하고 상세 화면에 이상한 줄을 보여요 */
-    const xp=priceOf(i.n);const k=nrm(String(i.n)).includes('쌀국수육수')?37/40:1;if(xp&&Number(xp.per)>0&&b.per>xp.per*k*2.5){(S.bWarn=S.bWarn||{})[b.name]={per:b.per,xl:xp.per*k,bad:[...b.lines].filter(l=>typeof l.c==='number').sort((x,y)=>y.c-x.c).slice(0,3)};return xp.per*k*g}
-    return b.per*g}
+    const k=nrm(String(i.n)).includes('쌀국수육수')?37/40:1;if(!b)return xp&&Number(xp.per)>0&&/^(g|ml)$/.test(pu)?xp.per*k*gg:null;if(xp&&Number(xp.per)>0&&b.per>xp.per*k*2.5){(S.bWarn=S.bWarn||{})[b.name]={per:b.per,xl:xp.per*k,bad:[...b.lines].filter(l=>typeof l.c==='number').sort((x,y)=>y.c-x.c).slice(0,3)};return xp.per*k*gg}
+    return b.per*gg}
   const o=ingOrd(i.n);if(!o)return null;const uc=unitCosts()[o.id];if(!uc)return null;if(g!=null){const sz=sizeOf(o);if(!sz)return null;const pg=uc.per*(SOAK[o.id]||1)/sz;return pg>300?null:pg*g}const cm=String(o.unit||'').match(/\(([\d.]+)\s*(미|개|알|마리|ea)\)/i)||String(o.name||'').match(/([\d.]+)\s*(개|미|알)\)/);return uc.per*a.q/(cm?Number(cm[1]):1)}
 function menuCosts(){const all=menuCosts0();return [...all.filter(m=>!m.miss.length).sort((a,b)=>b.rate-a.rate),...all.filter(m=>m.miss.length).sort((a,b)=>a.miss.length-b.miss.length)]}
 function menuCosts0(){return (S.recipes||[]).filter(r=>!/대량|배치/.test(r.name)&&r.cat!=='단종'&&!/족발|똠얌|랭쌥|등뼈/.test(r.name)&&Number(String(r.price||'').replace(/[^\d]/g,''))>0&&(r.ing||[]).length).map(r=>{const price=Number(String(r.price).replace(/[^\d]/g,''));let cost=0,miss=[];
