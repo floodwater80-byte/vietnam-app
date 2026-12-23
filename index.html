@@ -186,6 +186,8 @@ label{color:var(--sub);font-size:13.5px}
 .bh{font-size:15px;margin:14px 0 2px}.bh:first-of-type{margin-top:4px}
 .sw{display:flex;align-items:center;gap:12px;min-height:56px;margin:8px 0}
 .sum.s3{gap:6px}.sum.s3 div{padding:10px 8px}.sum.s3 b{font-size:clamp(13px,4vw,18px)}
+.vgq{width:52px;text-align:center;appearance:textfield;-moz-appearance:textfield}.vgq::-webkit-inner-spin-button,.vgq::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+.vgt{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}.vgt th,.vgt td{padding:7px 2px;text-align:center;border-bottom:1px solid var(--line);white-space:nowrap}.vgt td:first-child{text-align:left;font-weight:700}.vgt th{font-size:12px;color:var(--sub);vertical-align:top}.vgt th button{border:0;background:none;color:inherit;font:inherit;min-height:44px;min-width:28px;padding:4px 1px;border-radius:8px;line-height:1.3}.vgt th button.on{background:var(--ink);color:var(--bg)}.vgt th i{color:var(--grn);font-style:normal}.vgt s{color:var(--sub);text-decoration:none;opacity:.5}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}.tile{border:1px solid var(--line);background:var(--card);border-radius:18px;min-height:104px;padding:12px;font-size:19px;font-weight:900;color:var(--ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;box-shadow:0 1px 3px rgba(0,0,0,.05)}.tile span{font-size:13px;font-weight:500;color:var(--sub)}.tile span.hot{color:var(--red);font-weight:700}
 .bdg{display:inline-block;background:var(--red);color:#fff;border-radius:999px;font-size:12px;font-weight:700;padding:1px 8px;white-space:nowrap}
 .npf{display:flex;gap:8px;margin:8px 0}.npf label{flex:1;margin:0;text-align:center}.npf input{width:100%;color:var(--ink);min-height:64px;border:2px solid var(--line);border-radius:14px;background:var(--bg);text-align:center;font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}.npf input.on{border-color:var(--red);background:var(--card)}
@@ -225,7 +227,7 @@ const COLS=['staff','orders','groups','recipes','manuals','lists','preps'];
 const ADMIN_COLS=['recipes','est'];
 const DL0=[{n:'네이버 택배 발주',t:'11:00',d:'월화수목금토일'},{n:'네이버 택배 발주',t:'14:00',d:'월화수목금토일'},{n:'월드푸드 발주',t:'16:00',d:'월화수목금토일'},{n:'동남아식자재 발주',t:'18:00',d:'월화수목금토일'}];
 const CATS=['식자재','소모품','주류·음료','배달·수수료','공과금·임대료','인건비','기타'];
-const S={waste:[],pub:null,estMeta:{},est:[],estLed:[],estOpen:ls.get('vn-estOpen',true),ledger:[],reports:[],repDone:[],memos:[],wages:{},admins:[],preps:[],staff:[],punches:[],orders:[],groups:[],recipes:[],manuals:[],lists:[],checks:[],stockDoc:{},cfg:{},tab:'home',mgr:false,month:mkey(new Date()),today:dkey(new Date()),mode:'wait',q:'',rcat:'전체',grp:'전체',sel:null,me:ls.get('vn-me',null),pend:{},ordAll:ls.get('vn-ordAll',false),gOpen:{},ledV:'led',realM:ls.get('vn-realM',false),vq:{}};
+const S={waste:[],veg:[],vgP:{},vgD:null,pub:null,estMeta:{},est:[],estLed:[],estOpen:ls.get('vn-estOpen',true),ledger:[],reports:[],repDone:[],memos:[],wages:{},admins:[],preps:[],staff:[],punches:[],orders:[],groups:[],recipes:[],manuals:[],lists:[],checks:[],stockDoc:{},cfg:{},tab:'home',mgr:false,month:mkey(new Date()),today:dkey(new Date()),mode:'wait',q:'',rcat:'전체',grp:'전체',sel:null,me:ls.get('vn-me',null),pend:{},ordAll:ls.get('vn-ordAll',false),gOpen:{},ledV:'led',realM:ls.get('vn-realM',false),vq:{}};
 let db=null;const subs={};let FB=false;
 
 /* ---------- 저장소: Firebase 또는 Claude db, 둘 다 없으면 이 기기 ---------- */
@@ -240,6 +242,7 @@ function syncLocal(){for(const c of COLS)S[c]=Object.entries(L[c]).map(([id,v])=
   S.memos=Object.entries(L.memos).map(([id,v])=>({id,...v})).sort((a,b)=>b.at-a.at).slice(0,30);
   S.checks=Object.entries(L.checks).map(([id,v])=>({id,...v})).filter(c=>c.date===S.today);
   S.waste=Object.entries(L.stock).filter(([,v])=>v&&v.wd).map(([id,v])=>({id,...v}));
+  S.veg=Object.entries(L.stock).filter(([,v])=>v&&v.vd).map(([id,v])=>({id,...v}));
   if(L.stock[S.today]){S.stockDoc=L.stock[S.today];S.stockFrom=null}else{const k=Object.keys(L.stock).filter(d=>d<S.today).sort().pop();S.stockDoc=k?{c:L.stock[k].c||{},s:L.stock[k].s||{},t:L.stock[k].t||{},n:L.stock[k].n||{},by:L.stock[k].by,at:L.stock[k].at}:{};S.stockFrom=k||null}S.cfg=L.cfg;render()}
 /* 오늘 재고 기록이 아직 없으면 가장 최근 날짜 값을 이어서 보여줘요 (날이 바뀌어도 남은 수량이 사라지지 않게) */
 async function prevStock(day){const d0=new Date(day+'T00:00');for(let i=1;i<=31;i++){const k=dkey(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()-i));try{const d=await db.collection('stock').doc(k).get();if(d.exists)return{day:k,d:d.data()}}catch(e){return null}}return null}
@@ -267,6 +270,7 @@ function unsubAdmin(){for(const k of [...ADMIN_COLS,'wages','ledger','reports','
 function subDay(){if(!db)return syncLocal();
   listen('checks',db.collection('checks').where('date','==',S.today),s=>{S.checks=docs(s);draw()});
   listen('waste',db.collection('stock').where('wd','>=',dkey(new Date(Date.now()-120*864e5))),s=>{S.waste=docs(s);S.wasteOk=true;draw()});
+  listen('veg',db.collection('stock').where('vd','>=',dkey(new Date(Date.now()-VG_KEEP*864e5))),s=>{S.veg=docs(s);S.vegOk=true;draw()});
   listen('silPub',db.collection('store').doc('silsa'),s=>{S.pub=s.exists?s.data():null;S.pubOk=true;draw()});
   listen('stock',db.collection('stock').doc(S.today),async s=>{if(s.exists){S.stockDoc=s.data();S.stockFrom=null;S.stockReady=true;draw();if(S.mgr&&migrated){clearTimeout(sbT);sbT=setTimeout(()=>syncBases().catch(()=>{}),3000)}return}const day=S.today;const prev=await prevStock(day);if(day!==S.today)return;S.stockDoc=prev?{c:prev.d.c||{},s:prev.d.s||{},t:prev.d.t||{},n:prev.d.n||{},by:prev.d.by,at:prev.d.at}:{};S.stockFrom=prev?prev.day:null;S.stockReady=true;draw()});
   listen('memos',db.collection('memos').orderBy('at','desc').limit(30),s=>{S.memos=docs(s);draw()})}
@@ -920,13 +924,13 @@ const itemsOf=g=>S.orders.filter(o=>o.grp===g).sort((a,b)=>(a.order??99)-(b.orde
 let keepTok=null;
 /* 서버에서 자료가 연달아 와도 (켤 때 15번쯤) 화면은 모아서 한 번만 그려요 */
 let drawT=null;function draw(){if(!drawT)drawT=setTimeout(()=>{drawT=null;render()},80)}
-const STAFF_TABS=['home','time','silsa','prep','waste'];const SUB_TAB=()=>S.mgr?{silsa:'order',waste:'order',prep:'home'}:{silsa:'home',waste:'home',prep:'home'};
+const STAFF_TABS=['home','time','silsa','prep','waste','veg'];const SUB_TAB=()=>S.mgr?{silsa:'order',waste:'order',veg:'order',prep:'home'}:{silsa:'home',waste:'home',veg:'home',prep:'home'};
 function render(){clearTimeout(drawT);drawT=null;
   $('#lock').classList.toggle('on',S.mgr);$('#lock').textContent=S.mgr?(FB?'관리자 로그아웃':'관리자 켜짐'):(FB?'관리자 로그인':'관리자');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(SUB_TAB()[S.tab]||S.tab)));
   if(S.mode==='wait')return;
   document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.tab!=='home'&&b.dataset.tab!=='time')b.hidden=!S.mgr});$('#nav').style.gridTemplateColumns=`repeat(${S.mgr?6:2},1fr)`;if(!S.mgr&&!(canOps()?STAFF_TABS:['home','time']).includes(S.tab))S.tab='home';
-  const f={home,time,order,recipe,more,ledger,silsa,prep:()=>backBtn()+prepCard(),waste:()=>(S.mgr?ordTabs():backBtn())+wasteCard()}[S.tab];
+  const f={home,time,order,recipe,more,ledger,silsa,veg,prep:()=>backBtn()+prepCard(),waste:()=>(S.mgr?ordTabs():backBtn())+wasteCard()}[S.tab];
   let html;const m0=rMemo;rMemo=new Map();try{if(S.mgr&&FB&&isOwner()){saveCostSnap();pubSilsa()}
   html=f()+`<p class="mode">${S.mode==='shared'?'가게 공용 저장소에 저장돼요':'이 기기에만 저장돼요'}</p>`}finally{rMemo=m0}
   const a=document.activeElement;
@@ -944,7 +948,7 @@ function render(){clearTimeout(drawT);drawT=null;
 function prepCard(){return S.preps.length||S.mgr?`<div class="card"><h2>소스 · 육수 <span class="cnt">${prepDueN()?`<b style="color:var(--red)">지금 만들 것 ${prepDueN()}개</b>`:'만든 지 몇 시간'}</span></h2>${[...S.preps].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>`<div class="row"><span class="grow"><b>${esc(x.name)}</b><br><span class="mute">${x.made?md(x.made)+(x.by?' · '+esc(x.by):''):'아직 기록 없음'}</span>${prepLine(x)}${prepIngLine(x)}</span>${x.made?`<span class="hrs ${x.warn&&(Date.now()-x.made)/3600000>=x.warn?'y':''}">${ago(x.made)}</span>`:''}<button class="btn sm" data-a="prepMade" data-id="${esc(x.id)}">만듦</button></div>`).join('')||'<p class="mute">관리자 → 아래 버튼으로 소스·육수 종류를 넣어 주세요.</p>'}${S.mgr?'<div class="act"><button class="btn sm" data-a="editPreps">종류 편집</button></div>':''}</div>`:''}
 /* 직원 첫 화면: 출퇴근 버튼 아래에 자주 쓰는 것만 크게 */
 function staffTiles(){const n=silRows().filter(x=>x.due).length,p=prepDueN(),w=S.waste.filter(x=>x.wd===S.today).length;
-  return `<div class="tiles"><button class="tile" data-a="go" data-v="silsa">주간 실사<span class="${n?'hot':''}">${n?'미실사 '+n+'개 남음':S.pub?'이번 주 다 셌어요':'품목 준비 중'}</span></button><button class="tile" data-a="go" data-v="prep">소스·육수 만듦<span class="${p?'hot':''}">${p?'지금 만들 것 '+p+'개':'만든 시간 기록'}</span></button><button class="tile" data-a="wAdd" data-k="waste">폐기 기록<span>버린 재료 · 음식</span></button><button class="tile" data-a="wAdd" data-k="meal">직원 식사<span>먹은 메뉴 · 재료</span></button></div>${w?`<button class="btn" style="width:100%" data-a="go" data-v="waste">오늘 적은 폐기·식사 ${w}건 보기</button>`:''}`}
+  return `<div class="tiles"><button class="tile" data-a="go" data-v="silsa">주간 실사<span class="${n?'hot':''}">${n?'미실사 '+n+'개 남음':S.pub?'이번 주 다 셌어요':'품목 준비 중'}</span></button><button class="tile" data-a="go" data-v="prep">소스·육수 만듦<span class="${p?'hot':''}">${p?'지금 만들 것 '+p+'개':'만든 시간 기록'}</span></button><button class="tile" data-a="wAdd" data-k="waste">폐기 기록<span>버린 재료 · 음식</span></button><button class="tile" data-a="wAdd" data-k="meal">직원 식사<span>먹은 메뉴 · 재료</span></button><button class="tile" style="grid-column:1/-1" data-a="go" data-v="veg">야채 발주<span class="${vgOf(S.today).sent?'':'hot'}">${vgState()}</span></button></div>${w?`<button class="btn" style="width:100%" data-a="go" data-v="waste">오늘 적은 폐기·식사 ${w}건 보기</button>`:''}`}
 const backBtn=()=>`<button class="btn" style="margin-top:14px" data-a="go" data-v="${S.mgr?'order':'home'}">‹ ${S.mgr?'재고·발주':'처음으로'}</button>`;
 function home(){
   const d=new Date();const w=workingNow();const c=S.cfg;const rules=(c.rules||'').split('\n').filter(x=>x.trim());const m=me();
@@ -965,6 +969,7 @@ function home(){
   ${S.mgr&&lists.length?`<h2 style="margin:22px 0 8px">오늘 할 일</h2><div class="grid" style="margin-top:0">${lists.map(l=>{const p=prog(l);const done=p.t&&p.n===p.t;return `<button class="mcard ${done?'done':''}" data-a="openList" data-id="${esc(l.id)}"><span class="num">${done?'✓':p.n+'/'+p.t}</span><span><b>${esc(l.title)}</b><span>${l.tag?esc(l.tag)+' · ':''}${done?'완료':esc(l.sub||'')}</span></span></button>`}).join('')}
   <button class="mcard" data-tab="order"><span class="num" style="${shortN?'background:var(--red);color:#fff':''}">${shortN}</span><span><b>재고 · 발주</b><span>${shortN?'발주 필요한 품목 '+shortN+'개':'남은 수량 적고 부족 품목 확인'}</span></span></button></div>`:''}
   ${S.mgr?(()=>{const a=attAlerts();return a.length?`<div class="card notice"><h2>근태 알림 <span class="cnt">${a.length}건</span></h2>${a.map(x=>`<div class="row" data-a="staffLog" data-id="${esc(x.s.id)}" style="cursor:pointer"><span class="av">${esc(String(x.s.name).slice(0,1))}</span><span class="grow"><b>${esc(x.s.name)}</b><br><span class="mute" ${x.red?'style="color:var(--red)"':''}>${esc(x.t)}</span></span><span class="ghost">고치기</span></div>`).join('')}</div>`:''})():''}
+  ${S.mgr?`<button class="mcard" data-a="go" data-v="veg" style="margin-top:14px"><span class="num" style="${vgOf(S.today).sent?'background:var(--grn);color:#fff':''}">${vgOf(S.today).sent?'✓':vgRows(S.today).length}</span><span><b>오늘 야채 발주</b><span>${vgState()}</span></span></button>`:''}
   ${S.mgr?prepCard():canOps()?staffTiles():''}
   ${dl.length?`<div class="card"><h2>오늘 발주 마감 <span class="cnt">관리자에게만 보여요</span></h2>${dl.map(x=>`<div class="row"><span class="t">${hm(x.at)}</span><span class="grow">${esc(x.n)}</span>${x.done?'<span class="pill pin">완료</span>':now>=x.at?'<span class="pill pout">마감됨</span>':`<button class="btn sm" data-a="dlDone" data-k="${esc(x.n+'@'+x.t)}">완료</button>`}</div>`).join('')}</div>`:''}
   ${canOps()?`<div class="card"><h2>인수인계 메모 <span class="cnt">다음 근무자에게</span></h2>
@@ -1265,7 +1270,7 @@ function npShow(){const t=npVal();const e=$('#npT');if(e)e.textContent=t==null?'
 function salesMissing(){if(!S.mgr||!isAdm()||!S.est||!S.est.length)return [];const up=new Set(Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7)));const out=[];const d=new Date();
   for(let i=1;i<=3;i++){const k=dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-i));if(k<'2026-12-06')break;if(!up.has(k))out.push(k)}return out.reverse()}
 function salesAlarm(){const m=salesMissing();if(!m.length)return '';return `<div class="alarm" style="flex-wrap:wrap"><b>📸 판매 캡처 안 올린 날</b><span>${m.map(k=>Number(k.slice(5,7))+'/'+Number(k.slice(8))+'('+WK[new Date(k+'T00:00').getDay()]+')').join(', ')} · 토스포스 판매 순위 캡처를 올려야 재고 계산이 정확해요.</span><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer;margin-top:6px">캡처 올리기<input type="file" id="shotFile2" accept="image/*" multiple hidden></label></div>`}
-const ordTabs=()=>`<div class="seg" style="margin-top:14px">${[['order','재고·발주'],['silsa','주간 실사'],['waste','폐기·식사']].map(([k,n])=>`<button class="${S.tab===k?'on':''}" data-a="go" data-v="${k}">${n}</button>`).join('')}</div>`;
+const ordTabs=()=>`<div class="seg" style="margin-top:14px;grid-template-columns:repeat(4,1fr)">${[['order','재고·발주'],['veg','야채 발주'],['silsa','주간 실사'],['waste','폐기·식사']].map(([k,n])=>`<button class="${S.tab===k?'on':''}" data-a="go" data-v="${k}">${n}</button>`).join('')}</div>`;
 function order(){return ordTabs()+silsaAlarm()+salesAlarm()+vendorCard()+estCard()+orderBase()}
 /* 발주처: 품목에 따로 적은 곳, 없으면 분류 이름에서 */
 function vendorOf(o){if(o.vendor)return o.vendor;const g=S.groups.find(x=>x.id===o.grp);const n=String((g||{}).name||'기타');
@@ -1288,8 +1293,66 @@ function vendorCard(){const nd=vItems();if(!nd.length)return '';const by={};for(
   const now=Date.now();const vs=Object.keys(by).map(v=>({v,dl:vendorDl(v),l:by[v]})).sort((a,b)=>{const k=x=>!x.dl?2e13:x.dl.done||x.dl.at<now?3e13+x.dl.at:x.dl.at;return k(a)-k(b)||b.l.length-a.l.length});
   return `<div class="card"><h2>거래처별 추천 발주 <span class="cnt">${nd.length}개 품목 · ${vs.length}곳</span></h2><p class="mute" style="margin:0 0 4px">수량은 추천값이에요. 고치면 문구에 그대로 들어가고, 0으로 하면 빠져요.</p>${vs.map(x=>{const d=x.dl;const left=d&&!d.done&&d.at>now?Math.round((d.at-now)/6e4):null;const nm=vLabel(x.v);
     return `<p class="cat">${esc(nm)} <span class="mute" style="font-weight:400">${x.l.length}개</span>${d?` <span class="ttag" style="${left!=null&&left<=90?'background:var(--red);color:#fff':'background:var(--line);color:var(--sub)'}">${d.done?'주문 완료':left!=null?hm(d.at)+' 마감'+(left<=90?' · '+left+'분 남음':''):'마감 지남'}</span>`:''}</p>
-    ${x.l.map(o=>{const g=vSug(o);const ev=o.est_?'':effVal(o);const us=String(o.unit||'').replace(/\(.*\)/,'');return `<div class="row" style="padding:8px 0"><span class="grow"><b>${esc(o.name)}</b><br><span class="mute" style="font-size:12px">${ev!==''?'남은 '+(ev!==stockVal(o.id)?'약 ':'')+esc(ev)+esc(us):'부족'}${g.d?' · '+esc(g.d):''}${g.guess?' · <b style="color:#b45309">수량 확인</b>':''}</span></span><input class="qty" type="number" inputmode="decimal" min="0" id="vq-${esc(o.id)}" data-vq="${esc(o.id)}" value="${esc(vQty(o,g))}" aria-label="${esc(o.name)} 발주 수량 (${esc(g.u)})"><span class="unit" style="min-width:28px;font-size:13px">${esc(g.u)}</span></div>`}).join('')}
-    <div class="act" style="margin:8px 0 4px"><button class="btn pri" style="flex:1;min-height:48px" data-a="copyVendor" data-v="${esc(x.v)}">${esc(nm)} 발주 문구 복사</button><button class="btn" data-a="shareVendor" data-v="${esc(x.v)}">보내기</button></div>`}).join('')}</div>`}
+    ${x.v==='야채가게'?`<p class="mute" style="margin:4px 0 8px">${x.l.map(o=>{const g=vSug(o);return esc(o.name)+' '+esc(g.n+g.u)}).join(' · ')}</p><button class="btn pri" style="width:100%;min-height:48px;margin-bottom:4px" data-a="go" data-v="veg">야채 발주 수량 적기</button>`:`${x.l.map(o=>{const g=vSug(o);const ev=o.est_?'':effVal(o);const us=String(o.unit||'').replace(/\(.*\)/,'');return `<div class="row" style="padding:8px 0"><span class="grow"><b>${esc(o.name)}</b><br><span class="mute" style="font-size:12px">${ev!==''?'남은 '+(ev!==stockVal(o.id)?'약 ':'')+esc(ev)+esc(us):'부족'}${g.d?' · '+esc(g.d):''}${g.guess?' · <b style="color:#b45309">수량 확인</b>':''}</span></span><input class="qty" type="number" inputmode="decimal" min="0" id="vq-${esc(o.id)}" data-vq="${esc(o.id)}" value="${esc(vQty(o,g))}" aria-label="${esc(o.name)} 발주 수량 (${esc(g.u)})"><span class="unit" style="min-width:28px;font-size:13px">${esc(g.u)}</span></div>`}).join('')}
+    <div class="act" style="margin:8px 0 4px"><button class="btn pri" style="flex:1;min-height:48px" data-a="copyVendor" data-v="${esc(x.v)}">${esc(nm)} 발주 문구 복사</button><button class="btn" data-a="shareVendor" data-v="${esc(x.v)}">보내기</button></div>`}`}).join('')}</div>`}
+/* ---------- 야채 카톡 발주 · 일일 수량 체크 ----------
+   하루 문서 하나: stock/v_{날짜} {vd:날짜, q:{품목id:수량}, nm:{품목id:이름}, etc:그 밖 메모, by, at, sent:{at,by,etc,l:[{id,n,q,u}]}|null}
+   세 사람이 같이 적어도 서로 안 지우게 바뀐 품목만 merge로 저장해요. 가계부·재고에는 더하지 않아요 (재고는 명세서가 들어올 때만 늘어요). */
+const VG_KEEP=62;
+const VG=[[/숙주/,'박스','숙주'],[/쪽파/,'단','쪽파'],[/양파/,'망','양파','20kg'],[/마늘/,'kg','마늘'],[/두부/,'팩','두부'],[/고수/,'단','고수'],[/부추/,'단','부추'],[/청상추/,'박스','청상추'],[/상추/,'박스','포찹상추'],[/오이/,'kg','오이'],[/대나무잎/,'봉','대나무잎'],[/고추/,'kg','청양고추'],[/생강/,'kg','생강'],[/계란|대란/,'판','계란']];
+const vgKind=n=>VG.findIndex(x=>x[0].test(String(n||'')));
+let vgLK=null,vgLV=null;
+function vgList(){if(vgLK&&vgLK[0]===S.orders&&vgLK[1]===S.groups)return vgLV;vgLK=[S.orders,S.groups];const go=Object.fromEntries(S.groups.map(g=>[g.id,g.order??99]));
+  const l=S.orders.filter(o=>o.grp!=='zz-hidden'&&vendorOf(o)==='야채가게').sort((a,b)=>(go[a.grp]??99)-(go[b.grp]??99)||(a.order??99)-(b.order??99)).map(o=>{const k=VG[vgKind(o.name)];return{id:o.id,n:o.name,u:k?k[1]:wUnit(o),d:k&&k[3]||'',o}});
+  /* 재고표 야채 분류에 없어도 야채가게에 같이 시키는 것 (생강, 계란) */
+  for(const n of ['생강','계란']){const i=vgKind(n);if(!l.some(x=>vgKind(x.n)===i))l.push({id:'x-'+n,n,u:VG[i][1],d:''})}return vgLV=l}
+const vgDay=()=>S.vgD||S.today;
+const vgOf=d=>S.veg.find(x=>x.vd===d)||{};
+function vgQ(d,id){const p=S.vgP[d];const x=p&&p.q&&id in p.q?p.q[id]:(vgOf(d).q||{})[id];const n=Number(x);return isFinite(n)&&n>0?n:0}
+const vgEtc=d=>{const p=S.vgP[d];return String((p&&'etc' in p?p.etc:vgOf(d).etc)||'')};
+/* 그날 시킨 것만. 재고표에서 지운 품목도 이름을 적어 둬서 옛 기록에 남아요 */
+function vgRows(d){const L=vgList();const l=L.map(x=>({id:x.id,n:x.n,u:x.u,d:x.d,q:vgQ(d,x.id)}));const X=vgOf(d);for(const id of Object.keys(X.q||{}))if(!L.some(x=>x.id===id)){const n=(X.nm||{})[id]||id;const k=VG[vgKind(n)];l.push({id,n,u:k?k[1]:'',d:'',q:vgQ(d,id)})}return l.filter(x=>x.q>0)}
+const vgShort=d=>Number(d.slice(5,7))+'/'+Number(d.slice(8));
+const monthEnd=d=>new Date(Number(d.slice(0,4)),Number(d.slice(5,7)),0).getDate();
+const vgName=d=>vgShort(d)+'('+WK[new Date(d+'T00:00').getDay()]+')';
+const vgAdd=(d,n)=>{const t=new Date(d+'T00:00');return dkey(new Date(t.getFullYear(),t.getMonth(),t.getDate()+n))};
+/* 발주 완료를 누른 뒤에 바뀐 것 */
+function vgDiff(d){const s=vgOf(d).sent;if(!s)return [];const now=vgRows(d),was=s.l||[];const out=[];for(const x of now){const w=was.find(z=>z.id===x.id);if(!w||Number(w.q)!==x.q)out.push(x.n+' '+(w?w.q:0)+'→'+x.q)}for(const w of was)if(!now.some(x=>x.id===w.id))out.push(w.n+' '+w.q+'→0');if(String(s.etc||'')!==vgEtc(d))out.push('그 밖에');return out}
+function vgState(){const s=vgOf(S.today).sent,n=vgRows(S.today).length;return s?(vgDiff(S.today).length?'보낸 뒤 수량이 바뀌었어요':'발주 완료 · '+hm(s.at)+(s.by?' · '+esc(s.by):'')):n?n+'개 적음 · 아직 안 보냄':'아직 안 적었어요'}
+function vgText(d){const l=vgRows(d).map(x=>`- ${x.n} ${x.q}${x.u}${x.d?` (${x.d})`:''}`);for(const t of vgEtc(d).split('\n'))if(t.trim())l.push('- '+t.trim());return l.length?`안녕하세요, 비엣남 본점입니다.\n${vgName(d)} 야채 발주 부탁드립니다.\n\n${l.join('\n')}\n\n감사합니다.`:''}
+let vgT=null,vgBusy=null;
+function vgPend(d,patch){const p=S.vgP[d]=S.vgP[d]||{};if(patch.q)p.q={...(p.q||{}),...patch.q};if('etc' in patch)p.etc=patch.etc;clearTimeout(vgT);vgT=setTimeout(vgFlush,600)}
+async function vgWrite(d,patch){const id='v_'+d;const body={vd:d,by:who()||'',at:Date.now(),...patch};
+  if(db){try{await db.collection('stock').doc(id).set(body,{merge:true});return true}catch(e){fail(e);return false}}
+  const o=L.stock[id]||{};L.stock[id]={...o,...body,q:{...(o.q||{}),...(body.q||{})},nm:{...(o.nm||{}),...(body.nm||{})}};lsSave();syncLocal();return true}
+/* 적은 것 저장. 저장하는 사이 또 바뀐 값은 남겨 두고 다음 번에 저장해요 */
+async function vgFlush(){clearTimeout(vgT);while(vgBusy)await vgBusy;let ok=true;
+  const run=async()=>{for(const [d,p] of Object.entries(S.vgP)){const patch={};if(p.q){patch.q={...p.q};patch.nm={};for(const id of Object.keys(p.q)){const x=vgList().find(z=>z.id===id);if(x)patch.nm[id]=x.n}}if('etc' in p)patch.etc=p.etc;
+      if(!await vgWrite(d,patch)){ok=false;continue}
+      const c=S.vgP[d];if(!c)continue;if(c.q){for(const [id,q] of Object.entries(patch.q||{}))if(c.q[id]===q)delete c.q[id];if(!Object.keys(c.q).length)delete c.q}if('etc' in c&&c.etc===patch.etc)delete c.etc;if(!Object.keys(c).length)delete S.vgP[d]}};
+  vgBusy=run();try{await vgBusy}finally{vgBusy=null}draw();return ok}
+/* 들어온 명세서 (관리자): 저녁에 시키면 다음 날 들어와요. 다음 날 것이 없으면 당일(새벽 발주) → 모레(쉬는 날) 순으로, 다른 발주의 명세서가 아닐 때만 */
+function vgInv(d){const has=x=>vgRows(x).length>0;const at=x=>(S.estLed||[]).filter(z=>z.date===x&&z.source!=='발주'&&(z.items||[]).length&&/최원길|야채가게/.test(String(z.vendor||'')));
+  for(const [k,ok] of [[1,true],[0,!has(vgAdd(d,-1))],[2,!has(vgAdd(d,1))]]){const x=vgAdd(d,k);const l=ok?at(x):[];if(l.length)return{d:x,items:l.flatMap(z=>z.items)}}return null}
+const VG_U={b:'박스',box:'박스','모':'팩','개':'팩'};
+function vgCmp(d){const I=vgInv(d);if(!I)return null;const rows=vgRows(d);const by={};for(const i of I.items){const k=vgKind(i.n);const key=k<0?'n:'+i.n:k;(by[key]=by[key]||[]).push(i)}
+  const out=rows.map(x=>{const k=vgKind(x.n);const key=k<0?'n:'+x.n:k;const m=by[key];delete by[key];const a=x.q+x.u;if(!m)return{n:x.n,a,b:'없음',s:'bad'};
+    let t=0,cmp=true;for(const i of m){const z=String(i.q||'').match(/([\d.]+)\s*([a-z가-힣]*)/i);if(!z){cmp=false;continue}let q=Number(z[1]),u=z[2].toLowerCase();if(x.u==='망'&&u==='kg'){q/=20;u='망'}if(u&&u!==x.u&&!(VG_U[u]===x.u))cmp=false;t+=q}
+    return{n:x.n,a,b:m.map(i=>i.q||'-').join(' + '),s:!cmp?'ask':Math.abs(t-x.q)<.001?'ok':'bad'}});
+  for(const m of Object.values(by))for(const i of m)out.push({n:i.n,a:'안 시킴',b:i.q||'-',s:'bad'});return{d:I.d,out}}
+function veg(){const d=vgDay(),isT=d===S.today,X=vgOf(d),s=X.sent,L=vgList(),R=vgRows(d),df=vgDiff(d),pv=vgAdd(d,-1);
+  const week=[];for(let i=0;i<7;i++)week.push(vgAdd(d,-i));const wr={};for(const w of week)for(const x of vgRows(w)){const o=wr[x.id]=wr[x.id]||{n:x.n,u:x.u,q:{},t:0};o.q[w]=x.q;o.t+=x.q}
+  const C=S.mgr&&isAdm()&&R.length?vgCmp(d):null;const etcs=week.filter(w=>vgEtc(w).trim());
+  return `${S.mgr?ordTabs():backBtn()}
+  <div class="mhead"><button class="sq" data-a="vgMove" data-d="-1" aria-label="전날">‹</button><b>${vgName(d)}${isT?' 오늘':''}</b><button class="sq" data-a="vgMove" data-d="1" aria-label="다음 날" ${isT?'disabled style="opacity:.3"':''}>›</button>${isT?'':'<button class="ghost" data-a="vgMove">오늘로</button>'}</div>
+  ${s?`<div class="info" style="margin-top:10px"><b style="color:${df.length?'var(--red)':'var(--grn)'}">${df.length?'보낸 뒤 바뀌었어요':'✓ 발주 완료'}</b> · ${hm(s.at)}${s.by?' · '+esc(s.by):''}${df.length?'<br>'+esc(df.join(', '))+'<br>야채가게에 다시 알리고 발주 완료를 한 번 더 눌러 주세요.':''}</div>`:isT&&!R.length&&new Date().getHours()<5?`<div class="info" style="margin-top:10px">어젯밤에 보낸 발주는 ‹ 를 눌러 ${vgName(pv)}에 적어 주세요.</div>`:''}
+  <div class="card"><h2>야채 카톡 발주 <span class="cnt">${R.length}개 품목</span></h2><p class="mute" style="margin:0 0 4px">시킨 수량만 적으면 바로 저장돼요.</p>
+  ${L.map(x=>{const q=vgQ(d,x.id),y=vgQ(pv,x.id);let rec='';if(S.mgr&&isT&&x.o&&vRec(x.o)){const g=vSug(x.o);rec=g.u===x.u?`<button class="ghost" style="min-height:28px;padding:0;font-size:12px;color:var(--red);text-decoration:underline" data-a="vgSet" data-id="${esc(x.id)}" data-q="${g.n}">추천 ${g.n}${esc(g.u)}</button>`:`<span class="mute" style="font-size:12px">추천 ${esc(g.n+g.u)}</span>`}
+    return `<div class="row" style="padding:7px 0"><span class="grow"><b>${esc(x.n)}</b>${y||x.d||rec?'<br>':''}<span class="mute" style="font-size:12px">${y?'전날 '+y+esc(x.u):x.d?'1'+esc(x.u)+' '+esc(x.d):''}</span> ${rec}</span><button class="sq" data-a="vgStep" data-id="${esc(x.id)}" data-d="-1" aria-label="${esc(x.n)} 빼기">−</button><input class="qty vgq" type="number" inputmode="decimal" min="0" id="vg-${esc(x.id)}" data-vg="${esc(x.id)}" value="${q||''}" placeholder="0" aria-label="${esc(x.n)} 발주 수량 (${esc(x.u)})"><button class="sq" data-a="vgStep" data-id="${esc(x.id)}" data-d="1" aria-label="${esc(x.n)} 더하기">+</button><span class="unit" style="min-width:26px;font-size:13px">${esc(x.u)}</span></div>`}).join('')}
+  <label class="mute" for="vgEtc" style="display:block;margin-top:12px">그 밖에 시킨 것 (한 줄에 하나)</label><textarea class="f" id="vgEtc" data-vgetc="1" style="min-height:56px" placeholder="예: 적채 1통">${esc(vgEtc(d))}</textarea>
+  <div class="act"><button class="btn" style="flex:1;min-height:52px" data-a="vgCopy">카톡 문구 복사</button><button class="btn ${s&&!df.length?'':'pri'}" style="flex:1;min-height:52px" data-a="vgSent">${s&&!df.length?'완료 취소':'발주 완료 체크'}</button></div></div>
+  ${C?`<div class="card"><h2>명세서와 비교 <span class="cnt">${vgName(C.d)} 명세서 · 관리자만</span></h2>${C.out.map(x=>`<div class="row"><span class="grow"><b>${esc(x.n)}</b><br><span class="mute">시킨 것 ${esc(x.a)} · 명세서 ${esc(x.b)}</span></span><b style="font-size:14px;color:${x.s==='ok'?'var(--grn)':x.s==='bad'?'var(--red)':'var(--sub)'}">${x.s==='ok'?'맞음':x.s==='bad'?'다름':'직접 확인'}</b></div>`).join('')}</div>`:S.mgr&&isAdm()&&R.length&&S.ledOk&&!isT?'<div class="card"><h2>명세서와 비교</h2><p class="mute">이 발주의 명세서가 아직 가계부에 없어요.</p></div>':''}
+  <div class="card"><h2>최근 7일 발주 수량 <span class="cnt">✓ = 발주 완료</span></h2>${Object.keys(wr).length?`<div style="overflow-x:auto"><table class="vgt"><thead><tr><th></th><th>합계</th>${week.map((w,i)=>`<th><button class="${w===d?'on':''}" data-a="vgGo" data-v="${w}">${i&&Number(w.slice(8))!==monthEnd(w)?Number(w.slice(8)):vgShort(w)}<br>${WK[new Date(w+'T00:00').getDay()]}<br><i>${vgOf(w).sent?'✓':'&nbsp;'}</i></button></th>`).join('')}</tr></thead><tbody>${Object.values(wr).map(x=>`<tr><td>${esc(x.n)}</td><td><b>${Math.round(x.t*100)/100}</b>${esc(x.u)}</td>${week.map(w=>`<td>${x.q[w]||'<s>·</s>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:etcs.length?'':'<p class="mute">아직 적은 발주가 없어요.</p>'}${etcs.map(w=>`<p class="mute" style="margin:8px 0 0">${vgShort(w)} 그 밖에: ${esc(vgEtc(w).trim().replace(/\n+/g,', '))}</p>`).join('')}</div>`}
 function orderBase(){
   const q=S.q.trim();const gs=grpList();const shortN=S.orders.filter(need).length;const repN=S.orders.filter(report).length;
   const shown=gs.filter(g=>S.grp==='전체'||g.id===S.grp);const sd=S.stockDoc;const all=S.ordAll||!!q;const pins=S.orders.filter(o=>o.pin&&(!q||o.name.includes(q)));
@@ -1617,7 +1680,7 @@ const A={
     ${c&&c.waste.list.length?`<h2 style="margin-top:14px">폐기 · 직원 식사</h2>${c.waste.list.map(x=>`<div class="ing"><span>${esc(x.d.slice(5))} ${esc(x.n)}</span><b>−${fmtQ(x.q,it.unit)}</b></div>`).join('')}`:''}
     ${(it.hist||[]).length?`<h2 style="margin-top:14px">실사 기록</h2>${it.hist.slice(0,8).map(h=>`<div class="ing"><span>${esc(h.date)} · 예상 ${h.est!=null?fmtQ(Math.max(0,h.est),''):'-'} → 실제</span><b>${fmtQ(h.qty,it.unit)}</b></div>`).join('')}`:''}
     <div class="act"><button class="btn pri" data-a="estCount" data-id="${esc(it.id)}">실사 입력</button></div>`)},
-  go(b){S.tab=b.dataset.v;close();render();scrollTo(0,0)},
+  go(b){S.tab=b.dataset.v;if(S.tab==='veg')S.vgD=null;close();render();scrollTo(0,0)},
   silsaMiss(){S.silMiss=true;S.tab='silsa';render();scrollTo(0,0)},
   silF(b){S.silMiss=!!b.dataset.v;render()},
   np(b){const e=npIn();if(!e)return;const k=b.dataset.n;let x=e.value;if(k==='⌫')x=x.slice(0,-1);else if(k==='.'){if(!x.includes('.'))x=(x||'0')+'.'}else if(x.length<7)x=x==='0'?k:x+k;e.value=x;npShow()},
@@ -1840,6 +1903,13 @@ const A={
   grp(b){S.grp=b.dataset.c;render()},
   ordAll(b){S.ordAll=!!b.dataset.v;ls.set('vn-ordAll',S.ordAll);render()},
   gOpen(b){S.gOpen[b.dataset.g]=!S.gOpen[b.dataset.g];render()},
+  vgMove(b){document.activeElement&&document.activeElement.blur();const n=Number(b.dataset.d)||0;const d=n?vgAdd(vgDay(),n):S.today;if(d>S.today)return;if(d<vgAdd(S.today,6-VG_KEEP)){toast('두 달 전까지만 볼 수 있어요');return}S.vgD=d===S.today?null:d;render()},
+  vgGo(b){S.vgD=b.dataset.v===S.today?null:b.dataset.v;render();scrollTo(0,0)},
+  vgStep(b){document.activeElement&&document.activeElement.blur();const d=vgDay(),id=b.dataset.id;vgPend(d,{q:{[id]:Math.max(0,Math.round((vgQ(d,id)+Number(b.dataset.d))*100)/100)}});render()},
+  vgSet(b){document.activeElement&&document.activeElement.blur();vgPend(vgDay(),{q:{[b.dataset.id]:Number(b.dataset.q)||0}});render()},
+  vgCopy(){const t=vgText(vgDay());if(!t){toast('적은 수량이 없어요');return}vgFlush();copy(t,'복사했어요. 카톡에 붙여 보낸 뒤 발주 완료를 눌러 주세요')},
+  async vgSent(b){document.activeElement&&document.activeElement.blur();const d=vgDay();const off=vgOf(d).sent&&!vgDiff(d).length;if(!off&&!vgText(d)){toast('적은 수량이 없어요');return}b.disabled=true;
+    const ok=await vgFlush()&&await vgWrite(d,{sent:off?null:{at:Date.now(),by:who()||'',etc:vgEtc(d),l:vgRows(d).map(x=>({id:x.id,n:x.n,q:x.q,u:x.u}))}});b.disabled=false;if(ok)toast(off?'완료를 취소했어요':vgName(d)+' 야채 발주 완료');render()},
   copyVendor(b){const t=vText(b.dataset.v);if(!t){toast('수량이 모두 0이에요');return}copy(t,vLabel(b.dataset.v)+' 발주 문구를 복사했어요. 카톡에 붙여넣으세요')},
   shareVendor(b){const t=vText(b.dataset.v);if(!t){toast('수량이 모두 0이에요');return}share(t,vLabel(b.dataset.v)+' 발주 문구를 복사했어요')},
   menuCost(b){const r=(S.recipes||[]).find(x=>x.id===b.dataset.id);if(!r)return;const price=Number(String(r.price||'').replace(/[^\d]/g,''));let tot=0;
@@ -2061,6 +2131,8 @@ let composing=false;
 document.addEventListener('compositionstart',()=>{composing=true});
 document.addEventListener('compositionend',e=>{composing=false;if(e.target.id==='q'){S.q=e.target.value;render()}});
 document.addEventListener('input',e=>{if(e.target.id==='wq'){const el=$('#wl');if(el)el.innerHTML=wPick(e.target.value);return}if(e.target.dataset.np){e.target.value=e.target.value.replace(/[^\d.]/g,'');npShow();return}
+  if(e.target.dataset.vg){const n=Number(e.target.value);vgPend(vgDay(),{q:{[e.target.dataset.vg]:isFinite(n)&&n>0?n:0}});return}
+  if(e.target.dataset.vgetc){vgPend(vgDay(),{etc:e.target.value});return}
   if(e.target.dataset.vq){S.vq[e.target.dataset.vq]=e.target.value;return}
   if(e.target.dataset.realm){S.realM=e.target.checked;ls.set('vn-realM',S.realM);e.target.blur();render();return}
   if(e.target.id==='q'){if(composing||e.isComposing){S.q=e.target.value;return}S.q=e.target.value;render();return}
@@ -2069,8 +2141,8 @@ document.addEventListener('input',e=>{if(e.target.id==='wq'){const el=$('#wl');i
 document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.np)for(const x of document.querySelectorAll('.npf input'))x.classList.toggle('on',x===e.target)});
 document.addEventListener('focusout',e=>{if(S.dirty&&/INPUT|TEXTAREA/.test(e.target.tagName))setTimeout(()=>{if(!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName)))render()},0)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')close();if(pinCb&&/^[0-9]$/.test(e.key))key(e.key);if(pinCb&&e.key==='Backspace')key('b')});
-addEventListener('pagehide',()=>{if(Object.keys(S.pend).length)flushStock()});
-S.tab=(location.hash||'').slice(1)||'home';if(!['home','time','order','recipe','more','ledger','silsa','prep','waste'].includes(S.tab))S.tab='home';
+addEventListener('pagehide',()=>{if(Object.keys(S.vgP).length)vgFlush();if(Object.keys(S.pend).length)flushStock()});
+S.tab=(location.hash||'').slice(1)||'home';if(!['home','time','order','recipe','more','ledger','silsa','prep','waste','veg'].includes(S.tab))S.tab='home';
 render();boot();
 if('serviceWorker' in navigator&&window.FIREBASE_CONFIG&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
