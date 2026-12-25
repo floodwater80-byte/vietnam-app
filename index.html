@@ -856,7 +856,9 @@ const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*ph
 let loK=null,loS='',loM=null,loI=null;
 function ledOrd(n){if(loK!==S.orders){loK=S.orders;loI=new Map(S.orders.map(o=>[o.id,o]));const g=JSON.stringify(S.orders.map(o=>[o.id,o.name]));if(g!==loS||!loM){loS=g;loM=new Map()}}
   const k=String(n||'');if(!loM.has(k)){const o=ledOrd0(n);loM.set(k,o?o.id:null)}const id=loM.get(k);return id==null?null:loI.get(id)||null}
-function ledOrd0(n){if(/김밥말이/.test(String(n||'')))return null;{const a=LED_ALIAS.find(([re])=>re.test(String(n||'')));if(a){const o=S.orders.find(z=>z.id===a[1]);if(o)return o}}const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
+/* 재고 아닌 물건이 이름 일부로 재료에 잡히는 것 (12/25 원하: '에스지팩토리 젓가락집'의 '에스지'가 스지로) */
+const NOT_STOCK=/김밥말이|젓가락|에스지/;
+function ledOrd0(n){if(NOT_STOCK.test(String(n||'')))return null;{const a=LED_ALIAS.find(([re])=>re.test(String(n||'')));if(a){const o=S.orders.find(z=>z.id===a[1]);if(o)return o}}const n0=String(n||'').replace(/\s/g,'');n=n0.replace(/\(.*?\)/g,'')||n0;if(n.length<2)return null;const nm=o=>String(o.name||'').replace(/\(.*?\)/g,'').replace(/\s/g,'');
   const ex=S.orders.filter(o=>nm(o)===n);if(ex.length===1)return ex[0];const c=S.orders.filter(o=>{const a=nm(o);return a.length>=2&&(n.includes(a)||a.includes(n))});if(c.length===1)return c[0];if(c.length>1)return null;
   const h=n.replace(/\(.*?\)/g,'').replace(/[^가-힣]/g,'');let best=0,hit=[];for(const o of S.orders){const a=nm(o).replace(/[^가-힣]/g,'');if(a.length<2)continue;const l=lcs(h,a);if(l<2||l/a.length<.6)continue;if(l>best){best=l;hit=[o]}else if(l===best)hit.push(o)}return hit.length===1?hit[0]:null}
 function lcs(a,b){let m=0;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++){let k=0;while(a[i+k]&&a[i+k]===b[j+k])k++;if(k>m)m=k}return m}
@@ -1072,7 +1074,7 @@ function prepTake(key,id,T,to){const P=prepUses();let sum=0;const list=[];for(co
 function estBuys(it,fromDate,fromAt,to){const td=to?dkey(new Date(to)):null;const kw=(it.match||[]).filter(Boolean);let sum=0;const list=[];
   {const pt=prepTake('e',it.id,fromAt,to);sum-=pt.sum;list.push(...pt.list)}
   for(const x of buyLed()){const d=String(x.date||'');if(d<fromDate||(d===fromDate&&(x.at||0)<=fromAt))continue;if(to&&(d>td||(d===td&&(x.at||0)>to)))continue;
-    for(const i of x.items||[])if(kw.some(k=>String(i.n||'').includes(k))){const q=estParse(i.q,it);if(isFinite(q)){sum+=q;list.push({d,n:i.n,q})}}}
+    for(const i of x.items||[])if(!NOT_STOCK.test(String(i.n||''))&&kw.some(k=>String(i.n||'').includes(k))){const q=estParse(i.q,it);if(isFinite(q)){sum+=q;list.push({d,n:i.n,q})}}}
   return {sum,list}}
 /* ---------- 판매 기반 사용량 · 자동 보정 · 추천 발주 ----------
    메뉴 1개당 재료 사용량(예상 재고 단위). 레시피 비율에 12/1~5 판매와 구매량을 맞춰 잡은 시작값이고,
