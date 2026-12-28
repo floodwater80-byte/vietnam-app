@@ -10,12 +10,6 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>비엣남 본점</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
-<script src="firebase-config.js"></script>
 <style>
 /* VOICE: 바쁜 주방 옆에서 한 손으로 쓰는 가게 도구. 짧고 크고 분명하게.
    IDEA: 가게 카운터에 붙은 출근부와 주방 벽 레시피 카드.
@@ -148,6 +142,7 @@ nav button[hidden]{display:none}
 .hrs{font-weight:900;font-size:18px;font-variant-numeric:tabular-nums;min-width:52px;text-align:right}.hrs.y{color:var(--red)}
 .pre5{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px}.wk7{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:6px}.wk7 label{margin:0;font-size:13px}
 .memo-in{display:flex;gap:8px;align-items:stretch}.memo-in .btn{flex:none}.memo{border-top:1px solid var(--line);padding:10px 0;display:flex;flex-direction:column;gap:4px}.memo-b{display:flex;gap:6px}
+.syncbar{position:fixed;left:0;right:0;bottom:calc(68px + env(safe-area-inset-bottom));z-index:35;background:var(--yel);color:#1b1b1b;font-size:14px;font-weight:700;text-align:center;padding:8px 14px}
 @media(prefers-reduced-motion:reduce){.toast{transition:none}}
 /* 가독성 다듬기 (12/5) */
 :root{--bg:light-dark(#f6f5f3,#111);--sub:light-dark(#5c5c5c,#b3b3b3);--line:light-dark(#ebe7e1,#2a2a2a)}
@@ -210,6 +205,11 @@ label{color:var(--sub);font-size:13.5px}
 </nav>
 <div class="veil" id="veil"><div class="sheet" id="sheet"></div></div>
 <div class="toast" id="toast"></div>
+<div class="syncbar" id="sync" role="status" hidden></div>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s);
@@ -230,6 +230,14 @@ const CATS=['식자재','소모품','주류·음료','배달·수수료','공과
 const S={waste:[],veg:[],vgP:{},vgD:null,pub:null,estMeta:{},est:[],estLed:[],estOpen:ls.get('vn-estOpen',true),ledger:[],reports:[],repDone:[],memos:[],wages:{},admins:[],preps:[],staff:[],punches:[],orders:[],groups:[],recipes:[],manuals:[],lists:[],checks:[],stockDoc:{},cfg:{},tab:'home',mgr:false,month:mkey(new Date()),today:dkey(new Date()),mode:'wait',q:'',rcat:'전체',grp:'전체',sel:null,me:ls.get('vn-me',null),pend:{},ordAll:ls.get('vn-ordAll',false),gOpen:{},ledV:'led',realM:ls.get('vn-realM',false),vq:{}};
 let db=null;const subs={};let FB=false;
 
+/* ---------- 멈춤 기록: 이 휴대폰에서 화면이 0.4초 넘게 멈추거나 저장이 늦은 때를 적어 둬요 (휴대폰에만 저장, 최근 60개) ---------- */
+let lastA='',lastAt=0;
+function slowLog(k,ms){const l=ls.get('vn-slow',[]);l.unshift({at:Date.now(),k,ms:Math.round(ms),tab:S.tab,a:Date.now()-lastAt<4000?lastA:''});ls.set('vn-slow',l.slice(0,60))}
+try{new PerformanceObserver(l=>{for(const e of l.getEntries())if(e.duration>=400)slowLog('화면 멈춤',e.duration)}).observe({type:'longtask',buffered:true})}catch(e){}
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-a],[data-tab]');if(b){lastA=b.dataset.a||'탭 '+b.dataset.tab;lastAt=Date.now()}},true);
+const slowTxt=l=>l.map(x=>`${md(x.at)} · ${x.k} ${(x.ms/1000).toFixed(1)}초 · ${x.tab}${x.a?' · '+x.a:''}`);
+function slowCard(){const l=ls.get('vn-slow',[]);return `<div class="card"><h2>멈춤 기록 <span class="cnt">이 휴대폰 · ${l.length}건</span></h2>${l.length?`<p class="mute">${slowTxt(l.slice(0,5)).map(esc).join('<br>')}</p><div class="act"><button class="btn sm" data-a="slowCopy">전체 복사</button><button class="btn sm" data-a="slowClear">지우기</button></div>`:'<p class="mute">0.4초 넘게 멈춘 적이 없어요.</p>'}</div>`}
+
 /* ---------- 저장소: Firebase 또는 Claude db, 둘 다 없으면 이 기기 ---------- */
 let L={};
 const lsSave=()=>ls.set('vn-local',L);
@@ -246,14 +254,20 @@ function syncLocal(){for(const c of COLS)S[c]=Object.entries(L[c]).map(([id,v])=
   if(L.stock[S.today]){S.stockDoc=L.stock[S.today];S.stockFrom=null}else{const k=Object.keys(L.stock).filter(d=>d<S.today).sort().pop();S.stockDoc=k?{c:L.stock[k].c||{},s:L.stock[k].s||{},t:L.stock[k].t||{},n:L.stock[k].n||{},by:L.stock[k].by,at:L.stock[k].at}:{};S.stockFrom=k||null}S.cfg=L.cfg;render()}
 /* 오늘 재고 기록이 아직 없으면 가장 최근 날짜 값을 이어서 보여줘요 (날이 바뀌어도 남은 수량이 사라지지 않게) */
 async function prevStock(day){const d0=new Date(day+'T00:00');for(let i=1;i<=31;i++){const k=dkey(new Date(d0.getFullYear(),d0.getMonth(),d0.getDate()-i));try{const d=await db.collection('stock').doc(k).get();if(d.exists)return{day:k,d:d.data()}}catch(e){return null}}return null}
+/* 저장은 휴대폰에 먼저 적히고(오프라인 저장소) 서버로는 뒤에서 가요. 인터넷이 약할 때 버튼이 멈춘 것처럼 보이지 않게 1.2초까지만 기다리고,
+   못 보낸 게 있으면 화면 아래 띠로 알려요. 휴대폰 저장소를 못 쓰면(S.persist 없음) 예전처럼 끝까지 기다려요. */
+let sendN=0,syT=null;
+function syncBar(){clearTimeout(syT);const e=$('#sync');if(!sendN){e.hidden=true;return}syT=setTimeout(()=>{e.textContent=`인터넷이 약해요. ${sendN}건을 보내는 중이에요. 이 띠가 없어질 때까지 앱을 닫지 마세요.`;e.hidden=false},e.hidden?1500:0)}
+function sent(p){if(!S.persist)return p;const t0=Date.now();let late=false;sendN++;syncBar();const end=()=>{sendN--;syncBar();if(Date.now()-t0>3000)slowLog('저장 응답',Date.now()-t0)};
+  p.then(end,e=>{end();if(late)fail(e)});return Promise.race([p,new Promise(r=>setTimeout(()=>{late=true;r()},navigator.onLine===false?150:1200))])}
 async function put(col,id,body){
-  if(db){try{await db.collection(col).doc(id).set(body);return true}catch(e){fail(e);return false}}
+  if(db){try{await sent(db.collection(col).doc(id).set(body));return true}catch(e){fail(e);return false}}
   L[col][id]=body;lsSave();syncLocal();return true}
 async function del(col,id){
-  if(db){try{await db.collection(col).doc(id).delete();return true}catch(e){fail(e);return false}}
+  if(db){try{await sent(db.collection(col).doc(id).delete());return true}catch(e){fail(e);return false}}
   delete L[col][id];lsSave();syncLocal();return true}
 async function putCfg(patch){const body={...S.cfg,...patch};
-  if(db){try{await db.collection('store').doc('config').set(patch,{merge:true});S.cfg={...S.cfg,...patch};return true}catch(e){fail(e);return false}}
+  if(db){try{await sent(db.collection('store').doc('config').set(patch,{merge:true}));S.cfg={...S.cfg,...patch};return true}catch(e){fail(e);return false}}
   L.cfg=body;lsSave();syncLocal();return true}
 function fail(e){toast(e&&(e.code==='invalid_argument'||e.code==='permission-denied')?'저장 권한이 없어요.':e&&e.code==='quota_exceeded'?'저장 공간이 가득 찼어요.':'저장하지 못했어요. 잠시 후 다시 해 주세요.')}
 function listen(key,q,fn){subs[key]&&subs[key]();subs[key]=q.onSnapshot(fn,e=>fail(e))}
@@ -277,23 +291,25 @@ function subDay(){if(!db)return syncLocal();
 async function boot(){
   let api=null;const fc=window.FIREBASE_CONFIG;
   if(fc&&fc.apiKey&&window.firebase){FB=true;try{firebase.initializeApp(fc);const au=firebase.auth();await au.getRedirectResult().catch(()=>null);
-      await new Promise(r=>{const un=au.onAuthStateChanged(u=>{un();r(u)})});if(!au.currentUser)await au.signInAnonymously();api=firebase.firestore();try{await api.enablePersistence({synchronizeTabs:true})}catch(e){}
+      await new Promise(r=>{const un=au.onAuthStateChanged(u=>{un();r(u)})});if(!au.currentUser)await au.signInAnonymously();api=firebase.firestore();try{await api.enablePersistence({synchronizeTabs:true});S.persist=true;sent(api.waitForPendingWrites()).catch(()=>{})}catch(e){}
       au.onAuthStateChanged(u=>checkAdmin(u))}catch(e){api=null;toast('서버 연결에 실패했어요')}}
   else try{api=window.claude&&window.claude.use?await Promise.race([window.claude.use('db'),new Promise(r=>setTimeout(()=>r(null),10000))]):null}catch(e){api=null}
   if(api){db=api;S.mode='shared';
     for(const c of COLS)if(!FB||!ADMIN_COLS.includes(c))listen(c,db.collection(c),s=>{S[c]=docs(s);draw()});
     if(!FB)subAdmin();else checkAdmin(firebase.auth().currentUser);
-    listen('cfg',db.collection('store').doc('config'),s=>{S.cfg=s.exists?s.data():{};S.cfgReady=true;draw()});
+    listen('cfg',db.collection('store').doc('config'),s=>{S.cfg=s.exists?s.data():{};if(!S.cfgReady&&performance.now()>4000)slowLog('앱 켜기',performance.now());S.cfgReady=true;draw()});
     subMonth();subDay();
   }else{S.mode='local';loadLocal()}
   try{const sp=window.claude&&window.claude.use?await window.claude.use('sample'):null;if(sp){const lim=await sp.limits().catch(()=>null);if(lim&&lim.images){AI=sp;AIlim=lim.images}}}catch(e){}
   render()}
 let AI=null,AIlim=null;
-async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u.email;let ok=false;
-  if(email){try{const ref=db.collection('admins').doc('list');const d=await ref.get();
-      if(!d.exists){await ref.set({emails:[email]});ok=true;toast('첫 관리자로 등록됐어요')}else{const l=d.data().emails||[];S.admins=l;ok=l.includes(email)}}catch(e){ok=false}
+async function checkAdmin(u){if(!FB||!db)return;const email=u&&!u.isAnonymous&&u.email;let ok=false,quick=false;
+  /* 지난번에 확인한 명단이 휴대폰에 있으면 바로 열어요. 아래에서 서버로 다시 확인하고, 아니면 닫아요 (자료는 서버 규칙이 지켜요) */
+  if(email){try{const c=await db.collection('admins').doc('list').get({source:'cache'});const l=(c.exists&&c.data().emails)||[];if(l.includes(email)){quick=true;if(!S.admin){S.admins=l;S.email=email;S.admin=S.mgr=true;subAdmin();draw()}}}catch(e){}
+    try{const ref=db.collection('admins').doc('list');const d=await ref.get();
+      if(!d.exists){await ref.set({emails:[email]});S.admins=[email];ok=true;toast('첫 관리자로 등록됐어요')}else{const l=d.data().emails||[];S.admins=l;ok=l.includes(email)}}catch(e){ok=quick&&e.code!=='permission-denied'}
     if(!ok)toast('관리자로 등록된 계정이 아니에요: '+email)}
-  const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was){try{const d=await db.collection('admins').doc('list').get();S.admins=d.data().emails||[]}catch(e){}subAdmin()}if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
+  const was=S.admin;S.admin=ok;S.mgr=ok;S.email=email||'';if(ok&&!was)subAdmin();if(!ok&&was)unsubAdmin();if(ok)migrateFB();else{const k=ls.get('vn-mykey',null);if(k&&S.me&&k.startsWith(S.me+'_'))db.collection('mine').doc(k).get().then(d=>{if(d.exists){S.wages[S.me]=d.data();render()}}).catch(()=>{})}render()}
 let migrated=false;
 /* 재고표에 적어 둔 실사값이 예상 재고 기준보다 새것이면 그걸 기준으로 맞춰요 (보정 학습 없이 시작점만) */
 /* 소스·육수 요일별 무게: 이름이 들어간 메뉴(없으면 전체) 판매가 많은 요일일수록 빨리 줄어요 */
@@ -752,7 +768,7 @@ async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;
   for(const d of ps.docs){const p=d.data();const s={id:p.sid};S.wages[p.sid]=S.wages[p.sid]||{hist:cur[p.sid]||[]};if(Number(p.wage)===wageOf(s,p.day))await db.collection('punches').doc(d.id).update({wage:firebase.firestore.FieldValue.delete()})}
 }catch(e){console.warn('migrate',e)}}
 setInterval(()=>{const t=dkey(new Date());if(t!==S.today){S.today=t;S.month=mkey(new Date());subMonth();subDay();render()}
-  if(S.tab==='home'&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))&&!$('#veil').classList.contains('on')&&new Date().getSeconds()<20)render();
+  if(S.tab==='home'&&!(document.activeElement&&/INPUT|TEXTAREA/.test(document.activeElement.tagName))&&!$('#veil').classList.contains('on')&&new Date().getSeconds()<20)draw();
   const n=$('#now');if(n){const d=new Date();n.firstChild.textContent=hm(Date.now()).replace(/오전 |오후 /,'');n.lastChild.textContent=d.getHours()<12?'오전':'오후'}},20000);
 
 /* ---------- 계산 ---------- */
@@ -924,10 +940,19 @@ const itemsOf=g=>S.orders.filter(o=>o.grp===g).sort((a,b)=>(a.order??99)-(b.orde
 
 /* ---------- 화면 ---------- */
 let keepTok=null;
-/* 서버에서 자료가 연달아 와도 (켤 때 15번쯤) 화면은 모아서 한 번만 그려요 */
-let drawT=null;function draw(){if(!drawT)drawT=setTimeout(()=>{drawT=null;render()},80)}
+/* 서버에서 자료가 연달아 와도 화면은 모아서 한 번만 그려요. 누르거나 스크롤하는 중에 바꾸면 버튼이 안 눌리고 화면이 걸려서, 손을 뗀 뒤에 그려요 */
+let drawT=null,drawMs=0,downAt=0,moveAt=0,lastHtml=null,drawHid=false;
+const busy=()=>{const n=Date.now();return(downAt&&n-downAt<3000)||n-moveAt<300};
+function draw(){if(!drawT)drawT=setTimeout(drawNow,Math.max(80,Math.min(600,drawMs*3)))}
+function drawNow(){drawT=null;if(document.hidden){drawHid=true;return}if(busy()){drawT=setTimeout(drawNow,150);return}render(true)}
+addEventListener('pointerdown',()=>{downAt=Date.now()},{capture:true,passive:true});
+for(const k of ['pointerup','pointercancel'])addEventListener(k,()=>{downAt=0;moveAt=Date.now()},{capture:true,passive:true});
+addEventListener('scroll',()=>{moveAt=Date.now()},{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&drawHid){drawHid=false;draw()}});
 const STAFF_TABS=['home','time','silsa','prep','waste','veg'];const SUB_TAB=()=>S.mgr?{silsa:'order',waste:'order',veg:'order',prep:'home'}:{silsa:'home',waste:'home',veg:'home',prep:'home'};
-function render(){clearTimeout(drawT);drawT=null;
+/* quiet: 서버 자료 때문에 다시 그리는 것. 내용이 같으면 화면을 건드리지 않아요 */
+function render(quiet){clearTimeout(drawT);drawT=null;const t0=performance.now();try{render0(quiet===true)}finally{drawMs=performance.now()-t0}}
+function render0(quiet){
   $('#lock').classList.toggle('on',S.mgr);$('#lock').textContent=S.mgr?(FB?'관리자 로그아웃':'관리자 켜짐'):(FB?'관리자 로그인':'관리자');
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===(SUB_TAB()[S.tab]||S.tab)));
   if(S.mode==='wait')return;
@@ -935,16 +960,17 @@ function render(){clearTimeout(drawT);drawT=null;
   const f={home,time,order,recipe,more,ledger,silsa,veg,prep:()=>backBtn()+prepCard(),waste:()=>(S.mgr?ordTabs():backBtn())+wasteCard()}[S.tab];
   let html;const m0=rMemo;rMemo=new Map();try{if(S.mgr&&FB&&isOwner()){saveCostSnap();pubSilsa()}
   html=f()+`<p class="mode">${S.mode==='shared'?'가게 공용 저장소에 저장돼요':'이 기기에만 저장돼요'}</p>`}finally{rMemo=m0}
+  if(quiet&&html===lastHtml){S.dirty=false;return}
   const a=document.activeElement;
   if(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')&&a.id&&$('#app').contains(a)){
     /* 입력 중인 칸은 그대로 두고 나머지만 바꿔요 (한글 조합이 끊기지 않게) */
-    const tmp=document.createElement('div');tmp.innerHTML=html;
+    lastHtml=null;const tmp=document.createElement('div');tmp.innerHTML=html;
     const sync=(cur,nxt)=>{if(cur.contains(a)&&cur!==a&&cur.children.length===nxt.children.length&&cur.tagName===nxt.tagName){const nk=[...nxt.children];[...cur.children].forEach((c,i)=>sync(c,nk[i]))}else if(cur!==a&&!cur.contains(a)){cur.replaceWith(nxt)}};
     const app=$('#app');if(app.children.length===tmp.children.length){const tk=[...tmp.children];[...app.children].forEach((c,i)=>sync(c,tk[i]))}else S.dirty=true;
     return}
   S.dirty=false;
   const se=document.scrollingElement||document.documentElement,y=se.scrollTop;
-  $('#app').innerHTML=html;
+  $('#app').innerHTML=html;lastHtml=html;
   se.scrollTop=y;const tok=keepTok=Symbol();requestAnimationFrame(()=>{if(keepTok===tok&&Math.abs(se.scrollTop-y)>2)se.scrollTop=y});
 }
 function prepCard(){return S.preps.length||S.mgr?`<div class="card"><h2>소스 · 육수 <span class="cnt">${prepDueN()?`<b style="color:var(--red)">지금 만들 것 ${prepDueN()}개</b>`:'만든 지 몇 시간'}</span></h2>${[...S.preps].sort((a,b)=>(a.order??99)-(b.order??99)).map(x=>`<div class="row"><span class="grow"><b>${esc(x.name)}</b><br><span class="mute">${x.made?md(x.made)+(x.by?' · '+esc(x.by):''):'아직 기록 없음'}</span>${prepLine(x)}${prepIngLine(x)}</span>${x.made?`<span class="hrs ${x.warn&&(Date.now()-x.made)/3600000>=x.warn?'y':''}">${ago(x.made)}</span>`:''}<button class="btn sm" data-a="prepMade" data-id="${esc(x.id)}">만듦</button></div>`).join('')||'<p class="mute">관리자 → 아래 버튼으로 소스·육수 종류를 넣어 주세요.</p>'}${S.mgr?'<div class="act"><button class="btn sm" data-a="editPreps">종류 편집</button></div>':''}</div>`:''}
@@ -1325,7 +1351,7 @@ function vgText(d){const l=vgRows(d).map(x=>`- ${x.n} ${x.q}${x.u}${x.d?` (${x.d
 let vgT=null,vgBusy=null;
 function vgPend(d,patch){const p=S.vgP[d]=S.vgP[d]||{};if(patch.q)p.q={...(p.q||{}),...patch.q};if('etc' in patch)p.etc=patch.etc;clearTimeout(vgT);vgT=setTimeout(vgFlush,600)}
 async function vgWrite(d,patch){const id='v_'+d;const body={vd:d,by:who()||'',at:Date.now(),...patch};
-  if(db){try{await db.collection('stock').doc(id).set(body,{merge:true});return true}catch(e){fail(e);return false}}
+  if(db){try{await sent(db.collection('stock').doc(id).set(body,{merge:true}));return true}catch(e){fail(e);return false}}
   const o=L.stock[id]||{};L.stock[id]={...o,...body,q:{...(o.q||{}),...(body.q||{})},nm:{...(o.nm||{}),...(body.nm||{})}};lsSave();syncLocal();return true}
 /* 적은 것 저장. 저장하는 사이 또 바뀐 값은 남겨 두고 다음 번에 저장해요 */
 async function vgFlush(){clearTimeout(vgT);while(vgBusy)await vgBusy;let ok=true;
@@ -1438,7 +1464,7 @@ function menuCosts0(){return (S.recipes||[]).filter(r=>!/대량|배치/.test(r.n
 // 피클(구글 시트 자동 내보내기)용: 메뉴 원가 계산 결과를 est/_costs에 저장. 바뀔 때만, 1분에 한 번만 계산.
 function saveCostSnap(){if(!S.cfgReady||!(S.recipes||[]).length||!((S.estMeta||{})._prices))return;const now=Date.now();if(S.costAt&&now-S.costAt<60000)return;S.costAt=now;
   let rows;try{rows=menuCosts0().map(m=>({name:m.name,price:m.price,cost:m.cost,rate:Math.round(m.rate*1000)/1000,miss:m.miss,...(m.dcost!=null?{dcost:m.dcost}:{})}))}catch(e){return}if(!rows.length)return;
-  const sig=JSON.stringify(rows);if(S.costSig===sig)return;const cur=(S.estMeta||{})._costs;S.costSig=sig;if(cur&&JSON.stringify(cur.menu||[])===sig)return;
+  /* 서버는 칸 순서를 바꿔서 돌려주므로 값만 비교해요 */const sg=l=>JSON.stringify(l.map(m=>[m.name,m.price,m.cost,m.rate,m.miss,m.dcost??null]));const sig=sg(rows);if(S.costSig===sig)return;const cur=(S.estMeta||{})._costs;S.costSig=sig;if(cur&&sg(cur.menu||[])===sig)return;
   put('est','_costs',{at:now,menu:rows}).catch(()=>{})}
 function weekKey(){const d=new Date();const b=(d.getDay()+6)%7;return dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-b))}
 function reportCard(){if(!S.mgr||!isAdm())return '';const d=new Date();const days=[...Array(7)].map((_,i)=>dkey(new Date(d.getFullYear(),d.getMonth(),d.getDate()-7+i)));const D=new Set(days);
@@ -1472,9 +1498,9 @@ function credCalc(k){const D=credDoc();const base=(D.base||{})[k]||CRED0[k]||nul
   const si=inv.reduce((a,x)=>a+Number(x.total),0),sp=pay.reduce((a,x)=>a+(Number(x.amt)||0),0);
   const dup=inv.filter((x,i)=>inv.some((y,j)=>j<i&&Number(y.total)===Number(x.total)&&Math.abs(day(x.date)-day(y.date))<=1));
   return{base,inv,pay,allPay,now,dup,si,sp,cum:(base?Number(base.amt)||0:0)+si,bal:(base?Number(base.amt)||0:0)+si-sp,old:!!base&&base.date<dkey(new Date(Date.now()-119*864e5))}}
-async function credSave(patch){if(db){try{await db.collection('est').doc('_credit').set({...patch,at:Date.now()},{merge:true});return true}catch(e){fail(e);return false}}
+async function credSave(patch){if(db){try{await sent(db.collection('est').doc('_credit').set({...patch,at:Date.now()},{merge:true}));return true}catch(e){fail(e);return false}}
   const D=L.est._credit||{};return put('est','_credit',{...D,at:Date.now(),pays:{...(D.pays||{}),...(patch.pays||{})},base:{...(D.base||{}),...(patch.base||{})}})}
-async function credDel(id){if(db){try{await db.collection('est').doc('_credit').update({['pays.'+id]:firebase.firestore.FieldValue.delete()});return true}catch(e){fail(e);return false}}
+async function credDel(id){if(db){try{await sent(db.collection('est').doc('_credit').update({['pays.'+id]:firebase.firestore.FieldValue.delete()}));return true}catch(e){fail(e);return false}}
   const D=L.est._credit||{},p={...(D.pays||{})};delete p[id];return put('est','_credit',{...D,pays:p})}
 /* 통장 내역에서 외상 거래처로 나간 돈 중 아직 입금 기록이 없는 것 */
 function credBank(){const M=bankMatch();if(!M)return [];const day=d=>new Date(d+'T00:00').getTime()/864e5;const used=new Set();
@@ -1555,7 +1581,7 @@ function more(){
   <h2 style="margin-top:22px">체크리스트</h2>${S.mgr?'<div class="act"><button class="btn pri" data-a="editList">+ 체크리스트 추가</button></div>':''}
   <div class="grid">${ls_.map(l=>`<button class="mcard" data-a="openList" data-id="${esc(l.id)}"><span class="num">${l.kind==='day'?WK[l.day]:l.kind==='open'?'오':l.kind==='close'?'마':'✓'}</span><span><b>${esc(l.title)}</b><span>${esc(l.tag||l.sub||'')}</span></span></button>`).join('')}</div>
   ${S.mgr?`<div class="card"><h2>직원 관리 <span class="cnt">${active().length}명</span></h2>${[...S.staff].sort((a,b)=>(a.order??99)-(b.order??99)).map(s=>`<div class="row"><span class="av">${esc(String(s.name).slice(0,1))}</span><span class="grow"><b>${esc(s.name)}</b> <span class="mute">${esc(s.role||'직원')}${s.off?' · 퇴사':''}</span><br><span class="mute">시급 ${won(wageOf(s,S.today))} · 비밀번호 ${s.pin?'있음':'없음'} · ${s.recipe?'<b style="color:var(--grn)">관리자 지정</b>':'일반'}${s.inv?' · 실사 입력':''}${schedTxt(s)?' · '+esc(schedTxt(s)):''}${s.times&&(s.times.오전||s.times.오후)?' · '+esc([s.times.오전&&'오전 '+s.times.오전,s.times.오후&&'오후 '+s.times.오후].filter(Boolean).join(' / ')):''}</span></span><button class="ghost" data-a="editStaff" data-id="${esc(s.id)}">수정</button></div>`).join('')||'<div class="empty">직원이 없어요.</div>'}<div class="act"><button class="btn pri" data-a="editStaff">+ 직원 추가</button></div></div>
-  ${FB&&S.admin?pushCard():''}
+  ${FB&&S.admin?pushCard()+slowCard():''}
   <div class="card"><h2>가게 설정</h2><div class="act"><button class="btn" data-a="editDl">발주 마감 알림 시간</button><button class="btn" data-a="editShiftT">오전·오후 출근 시간</button>${FB?'<button class="btn" data-a="editAdmins">관리자 구글 계정</button><label class="btn" style="display:flex;align-items:center;cursor:pointer">데이터 가져오기 (파일)<input type="file" id="impFile" accept=".json,application/json" hidden></label><button class="btn" data-a="impPaste">붙여넣어 가져오기</button>':`<button class="btn" data-a="expAll">전체 데이터 내보내기</button><button class="btn" data-a="mgrPin">관리자 비밀번호 바꾸기</button>${!S.lists.length&&!S.orders.length?'<button class="btn" data-a="seed">매뉴얼 기본 데이터 넣기</button>':''}`}<button class="btn" data-a="mgrOff">관리자 모드 끄기</button></div>${!FB&&!S.cfg.mgrPin?'<p class="mute" style="color:var(--red)">관리자 비밀번호가 아직 기본값(0000)이에요. 바꿔 주세요.</p>':''}</div>`:'<p class="mute" style="margin-top:18px">직원 등록과 내용 수정은 위쪽 ‘관리자’ 버튼으로 할 수 있어요.</p>'}`}
 
 /* ---------- 휴대폰 출퇴근 알림 (12/20) ----------
@@ -1674,6 +1700,8 @@ const A={
     else{const o=S.orders.find(x=>x.id===T.id);const L=S.mgr?ordEst(o):null;const p=S.mgr?L&&{id:L.it.id,per:L.per}:((S.pub||{}).items||[]).find(x=>x.oid===T.id);if(p)e[p.id]=Math.round(q*p.per*1e4)/1e4}
     b.disabled=true;const ok=await addWaste({kind:S.wKind,[T.k]:T.id,n:T.n,q,qt:npTxt(),e,...(m?{memo:m}:{})});b.disabled=false;if(ok){close();render();toast(W_KIND[S.wKind]+' 적었어요 · '+T.n)}},
   async wDel(b){if(await delWaste(b.dataset.id)){render();toast('지웠어요')}},
+  slowCopy(){copy('비엣남 앱 멈춤 기록 ('+(navigator.userAgent.match(/Android[^;)]*|iPhone OS [\d_]+/)||['?'])[0]+', 코어 '+(navigator.hardwareConcurrency||'?')+', 메모리 '+(navigator.deviceMemory||'?')+'GB)\n'+slowTxt(ls.get('vn-slow',[])).join('\n'),'복사했어요. Claude에게 붙여넣어 주세요')},
+  slowClear(){ls.set('vn-slow',[]);render()},
   estToggle(){S.estOpen=!S.estOpen;ls.set('vn-estOpen',S.estOpen);render()},
   estInfo(b){const it=S.est.find(x=>x.id===b.dataset.id);if(!it)return;const c=estCalc(it);const f=Number(it.factor)||1;
     const Rr=rateOf(it);const ro=c?recOrder(it,c):null;sheet(esc(it.name),`<p class="mute">하루 사용량 ${fmtQ(Rr.avg,it.unit)} (${Rr.src==='sales'?'최근 판매 '+Rr.n+'일 기준, 요일별로 다르게 계산':'입력값, 판매를 5일 이상 올리면 판매 기준으로 바뀌어요'}) × 보정 ${f.toFixed(2)} = <b>${fmtQ(Rr.avg*f,it.unit)}</b> / 일<br>발주 기준: 배송 ${needDays(it)}일 + 안전 여유 ${safetyDays(it)}일${ro?` → <b style="color:var(--red)">추천 ${ro.n}${ro.u}</b>`:''}</p>
