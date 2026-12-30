@@ -16,6 +16,9 @@
  *   GET ?token=…&what=calib → 예상 재고 품목별 보정률·최근 실사·오차 (앱 '맞는지 점검'과 같은 계산)
  *   보정 → est/{id}.factor 만 바꿈 (실사 1번당 1번, ±15%, 같은 방향 2번 연속 틀린 품목만), 기록 est/_calibLog
  *   보정되돌리기 → 피클이 마지막으로 바꾼 값을 이전 값으로
+ *   GET ?token=…&what=ledger&from=&to= → 가계부 목록 (id·입력자, 같은 날 같은 금액 중복 후보)
+ *   가계부삭제 → 피클이 넣은 가계부만 지움, 원본은 ledgerTrash에 보관, 그 내역이 바꾼 단가도 이전 값으로
+ *   가계부복원 → 지운 가계부를 되살리고 단가도 다시 적용 (GET what=trash 로 삭제 기록 보기)
  * Code.gs의 PROJECT, BASE, list_, val_, fields_, num_ 를 같이 써요 (같은 프로젝트에 있어야 해요).
  */
 
@@ -46,7 +49,7 @@ function handle_(r, dry) {
   const type = String(r.type || '').trim();
   const date = String(r.date || '').trim();
   const d = r.data || {};
-  if (!/^보정|^calib/.test(type) && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date는 YYYY-MM-DD 형식이어야 해요');
+  if (!/^보정|^calib|^가계부삭제|^가계부복원|^ledger_/.test(type) && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('date는 YYYY-MM-DD 형식이어야 해요');
   const by = '피클';
   const at = Date.now();
 
@@ -94,21 +97,25 @@ function handle_(r, dry) {
     if (!dry) set_('ledger', id, doc);
     const ctx = appCtx_();
     const stock = items.map(i => stockOf_(ctx, i));
-    const prices = priceUpdates_(ctx, raw, date, vendor, dry);
+    const prices = priceUpdates_(ctx, raw, date, vendor, dry, id);
     return { type: '가계부', date: date, id: id, status: prev ? 'updated' : 'saved', total: total,
       itemsSum: sum, sumMatches: !items.length || sum === total, stock: stock, prices: prices };
   }
 
   if (type === '보정' || type === 'calib') return calib_(r, dry);
   if (type === '보정되돌리기' || type === 'calib_undo') return calibUndo_(r, dry);
+  if (type === '가계부삭제' || type === 'ledger_delete') return ledDelete_(r, dry);
+  if (type === '가계부복원' || type === 'ledger_restore') return ledRestore_(r, dry);
 
-  throw new Error('type은 매출 / 판매량 / 가계부 / 보정 / 보정되돌리기 중 하나여야 해요');
+  throw new Error('type은 매출 / 판매량 / 가계부 / 가계부삭제 / 가계부복원 / 보정 / 보정되돌리기 중 하나여야 해요');
 }
 
 // ---- 앱 품목 이름 목록 (GET) ----
 function doGet(e) {
   if (!TOKEN || TOKEN.indexOf('여기에') === 0 || !e || !e.parameter || e.parameter.token !== TOKEN) return out_({ ok: false, error: 'bad token' });
   if (e.parameter.what === 'calib') return out_(calibInfo_());
+  if (e.parameter.what === 'ledger') return out_(ledList_(e.parameter.from, e.parameter.to));
+  if (e.parameter.what === 'trash') return out_({ ok: true, trash: trashList_() });
   const c = appCtx_();
   return out_({ ok: true,
     stockItems: c.orders.map(o => ({ name: o.name, unit: o.unit || '' })),
@@ -130,8 +137,21 @@ function appCtx_() {
 const LED_ALIAS_ = [[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i, 'i032'], [/식용유|대두유|콩기름/, 'i065'], [/깐풍기/, 'i092']];
 function lcs_(a, b) { let m = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k++; if (k > m) m = k; } return m; }
 const NOT_STOCK_ = /김밥말이|젓가락|에스지/;   // 앱 index.html NOT_STOCK과 같게
+// 카스 0.0(무알콜 330ml)은 일반 카스와 따로 (앱 CASS0·drinkQty와 같게)
+const CASS0_ = /^(?!.*(?:물티슈|티슈|소독|세정|가글)).*(?:무\s*알[콜코]|논\s*알[콜코]|(?:^|[^\d.,])0\.0(?![\d]|\s*(?:kg|g|l|ml)(?![a-z]))|카스[^\d]{0,6}330)/i;
+const DRINK_BOX_ = { d01: 24, d02: 24, d03: 24, d04: 24, d05: 24, d06: 24, d07: 24, d08: 20, d09: 20, d10: 20, d11: 20 };   // 1박스 = 몇 병·캔
+function drinkQty_(q, box) {
+  const s = String(q || '').replace(/,/g, '').replace(/[\d.]+\s*(?:ml|l|cc)(?![a-z])/gi, ' ');
+  const c = s.match(/(-?[\d.]+)\s*(?:개|캔|병|ea|btl?)(?![a-z])/i), b = s.match(/(-?[\d.]+)\s*(?:박스|상자|짝|box)/i);
+  if (c) return b && +b[1] > 1 && +c[1] === box ? b[1] * box : +c[1];
+  if (b) return b[1] * box;
+  const m = s.match(/-?[\d.]+/); const n = m ? +m[0] : 1; return Math.abs(n) >= box ? n : n * box;
+}
 function ledOrd_(orders, n) {
   if (NOT_STOCK_.test(String(n || ''))) return null;
+  const c0 = o => CASS0_.test(String(o.name || ''));
+  if (CASS0_.test(String(n || ''))) return orders.filter(c0)[0] || null;
+  orders = orders.filter(o => !c0(o));
   const al = LED_ALIAS_.filter(a => a[0].test(String(n || '')))[0];
   if (al) { const o = orders.filter(z => z.id === al[1])[0]; if (o) return o; }
   const n0 = String(n || '').replace(/\s/g, ''); n = n0.replace(/\(.*?\)/g, '') || n0; if (n.length < 2) return null;
@@ -145,6 +165,8 @@ function ledOrd_(orders, n) {
   return hit.length === 1 ? hit[0] : null;
 }
 function ordQty_(o, q) {
+  const bx = DRINK_BOX_[o.id], un = String(o.unit || '').replace(/\(.*\)/, '').trim();
+  if (bx && /^(개|캔|병|박스)$/.test(un)) return drinkQty_(q, bx) / (un === '박스' ? bx : 1);
   const s = String(q || '').replace(/,/g, ''); const m = s.match(/-?[\d.]+/); if (!m) return 1; const n = +m[0];
   const kg = /\d\s*(kg|k(?![a-z]))/i.test(s), g = /\d\s*g(?![a-z])/i.test(s) && !kg; const u = String(o.unit || ''); const p = u.match(/([\d.]+)\s*(kg|g)\b/i);
   if ((kg || g) && p) { const per = p[2].toLowerCase() === 'kg' ? +p[1] : p[1] / 1000; return (g ? n / 1000 : n) / per; }
@@ -152,6 +174,7 @@ function ordQty_(o, q) {
   return n;
 }
 function estParse_(q, it) {
+  if (/^ed\d\d$/.test(it.id) && Number(it.box) > 1) return drinkQty_(q, Number(it.box));
   const s = String(q || '').replace(/,/g, ''); let m;
   if (it.unit === 'kg') { if ((m = s.match(/(-?[\d.]+)\s*(kg|k(?![a-z]))/i))) return +m[1]; if ((m = s.match(/(-?[\d.]+)\s*g(?![a-z])/i))) return m[1] / 1000; }
   else { if ((m = s.match(/(-?[\d.]+)\s*(개|마리|캔|알|ea)/i))) return +m[1]; if (it.ml && (m = s.match(/(-?[\d.]+)\s*(ml|l)(?![a-z])/i))) return m[1] * (m[2].toLowerCase() === 'l' ? 1000 : 1) / it.ml; }
@@ -162,7 +185,7 @@ function stockOf_(ctx, i) {
   const r = { n: i.n };
   const o = ledOrd_(ctx.orders, i.n);
   if (o) r.stock = { item: o.name, add: round_(ordQty_(o, i.q)), unit: o.unit || '' };
-  const e = NOT_STOCK_.test(String(i.n)) ? [] : ctx.est.filter(x => (x.match || []).filter(Boolean).some(k => String(i.n).indexOf(k) >= 0));
+  const e = NOT_STOCK_.test(String(i.n)) ? [] : ctx.est.filter(x => CASS0_.test(String(i.n)) ? x.id === 'ed11' : x.id !== 'ed11' && (x.match || []).filter(Boolean).some(k => String(i.n).indexOf(k) >= 0));
   if (e.length) r.estimate = e.map(x => ({ item: x.name, add: round_(estParse_(i.q, x)), unit: x.unit || '' }));
   if (!o && !e.length) r.stock = 'unmatched';
   return r;
@@ -171,13 +194,14 @@ function stockOf_(ctx, i) {
 // ---- 재료 단가 ----
 function priceKey_(prices, name) {
   const k = nrmP_(name); if (k.length < 2) return null;
-  const keys = Object.keys(prices);
+  const keys = Object.keys(prices).filter(m => CASS0_.test(m) === CASS0_.test(String(name || '')));   // 카스 0.0 단가와 일반 카스 단가를 섞지 않아요
+  if (CASS0_.test(String(name || '')) && keys.length === 1) return keys[0];
   const ex = keys.filter(m => nrmP_(m) === k); if (ex.length === 1) return ex[0];
   const c = keys.filter(m => { const b = nrmP_(m); return b.length >= 2 && (k.indexOf(b) >= 0 || b.indexOf(k) >= 0); });
   return c.length === 1 ? c[0] : null;
 }
 function nrmP_(x) { return String(x || '').replace(/\(.*?\)|\[.*?\]/g, '').replace(/\s/g, ''); }
-function priceUpdates_(ctx, raw, date, vendor, dry) {
+function priceUpdates_(ctx, raw, date, vendor, dry, ledId) {
   const out = [], add = {};
   raw.forEach(i => {
     const sz = i.size || null; const amt = num_(i.amt); const n = String(i.n || i.name || '');
@@ -189,7 +213,7 @@ function priceUpdates_(ctx, raw, date, vendor, dry) {
     const per = round4_(amt / total), old = ctx.prices[key];
     if (old && String(old.u || '').toLowerCase() !== u && Number(old.per) > 0) { out.push({ n: n, priceName: key, status: 'price_check', reason: '단위 다름', old: old, per: per, u: u }); return; }
     if (old && Number(old.per) > 0 && (per < old.per / 2 || per > old.per * 2) && i.priceForce !== true) { out.push({ n: n, priceName: key, status: 'price_check', reason: '이전 단가와 2배 넘게 차이', old: old.per, per: per, u: u }); return; }
-    add[key] = { per: per, u: u, src: '피클 ' + date + ' ' + vendor, at: Date.now() };
+    add[key] = { per: per, u: u, src: '피클 ' + date + ' ' + vendor, at: Date.now(), led: ledId, prev: old ? { per: old.per, u: old.u || '' } : null };
     out.push({ n: n, priceName: key, status: old ? (old.per === per ? 'same' : 'updated') : 'new', old: old ? old.per : null, per: per, u: u });
   });
   if (Object.keys(add).length && !dry) {
@@ -284,6 +308,85 @@ function calibUndo_(r, dry) {
   return { type: '보정되돌리기', id: it.id, name: it.name, status: 'undone', from: cur, to: l.old };
 }
 
+// ---- 가계부 삭제 · 복원 (피클이 넣은 내역만) ----
+// 지운 내역은 ledgerTrash/{id}_{시각} 에 원래 내용 그대로 보관 → 가계부복원으로 되살려요.
+// 그 내역이 재료 단가를 바꿨으면(이전 값이 기록돼 있을 때) 단가도 이전 값으로 돌리고, 복원하면 다시 적용해요.
+// 재고는 앱이 가계부에서 매번 다시 계산해서, 지우면 재고에서도 빠지고 복원하면 다시 더해져요.
+function isPickle_(doc) { return String((doc && doc.by) || '').indexOf('피클') === 0; }
+function ledList_(from, to) {
+  const today = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  const f = /^\d{4}-\d{2}-\d{2}$/.test(from || '') ? from : Utilities.formatDate(new Date(Date.now() - 14 * 864e5), 'Asia/Seoul', 'yyyy-MM-dd');
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(to || '') ? to : today;
+  const q = { structuredQuery: { from: [{ collectionId: 'ledger' }], where: { compositeFilter: { op: 'AND', filters: [
+    { fieldFilter: { field: { fieldPath: 'date' }, op: 'GREATER_THAN_OR_EQUAL', value: { stringValue: f } } },
+    { fieldFilter: { field: { fieldPath: 'date' }, op: 'LESS_THAN_OR_EQUAL', value: { stringValue: t } } }] } } } };
+  const res = req_('post', BASE.replace(/\/$/, '') + ':runQuery', q);
+  if (res.getResponseCode() !== 200) throw new Error('가계부 목록 읽기 실패 ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+  const rows = JSON.parse(res.getContentText()).filter(x => x.document)
+    .map(x => Object.assign({ id: x.document.name.split('/').pop() }, fields_(x.document.fields || {})))
+    .map(x => ({ id: x.id, date: x.date, vendor: x.vendor || '', total: num_(x.total), cat: x.cat || '', source: x.source || '', by: x.by || '',
+      byPickle: isPickle_(x), items: (x.items || []).map(i => i.n + (i.q ? ' ' + i.q : '') + (i.amt ? ' ' + i.amt + '원' : '')) }))
+    .sort((a, b) => a.date === b.date ? (a.vendor < b.vendor ? -1 : 1) : (a.date < b.date ? 1 : -1));
+  // 같은 날·같은 금액이 2건 이상이면 중복 후보로 묶어 줘요
+  const g = {}; rows.forEach(x => { const k = x.date + '|' + x.total; (g[k] = g[k] || []).push(x.id); });
+  rows.forEach(x => { const k = g[x.date + '|' + x.total]; if (k.length > 1) x.sameDaySameTotal = k.filter(id => id !== x.id); });
+  return { ok: true, from: f, to: t, count: rows.length, ledger: rows };
+}
+function trashList_() {
+  return list_('ledgerTrash').map(d => ({ trashId: d.id, id: d.data.id, deletedAt: d.data.deletedAt, reason: d.data.reason, restored: d.data.restored || null,
+    date: (d.data.doc || {}).date, vendor: (d.data.doc || {}).vendor, total: num_((d.data.doc || {}).total) }))
+    .sort((a, b) => (b.deletedAt || 0) - (a.deletedAt || 0)).slice(0, 100);
+}
+function ledDelete_(r, dry) {
+  const d = r.data || {}; const id = String(d.id || '').trim();
+  if (!id) throw new Error('id(지울 가계부 id)가 필요해요. GET what=ledger 목록의 id를 써요');
+  const reason = String(d.reason || '').trim(); if (!reason) throw new Error('reason(왜 지우는지)이 필요해요');
+  const doc = get_('ledger', id);
+  if (!doc) return { type: '가계부삭제', id: id, status: 'not_found' };
+  if (!isPickle_(doc)) return { type: '가계부삭제', id: id, status: 'rejected', why: '피클이 넣은 내역이 아니에요 (입력: ' + (doc.by || '알 수 없음') + '). 앱에서 직접 지워 주세요', vendor: doc.vendor, total: num_(doc.total) };
+  // 이 내역이 바꾼 단가 되돌리기
+  const ctx = appCtx_(); const P = ctx.prices; const reverted = [], kept = [];
+  Object.keys(P).forEach(k => { const v = P[k] || {};
+    if (v.led !== id) return;
+    if (v.prev && Number(v.prev.per) > 0) reverted.push({ name: k, from: v, to: v.prev }); else kept.push(k); });
+  const now = Date.now(); const trashId = id + '_' + now;
+  if (!dry) {
+    set_('ledgerTrash', trashId, { id: id, doc: doc, deletedAt: now, reason: reason, by: '피클', prices: reverted });
+    if (reverted.length) {
+      const items = Object.assign({}, P); reverted.forEach(x => { items[x.name] = { per: Number(x.to.per), u: x.to.u || x.from.u || '', src: '피클 삭제로 되돌림 ' + id, at: now }; });
+      const pd = Object.assign({}, ctx.pricesDoc, { items: items, at: now }); set_('est', '_prices', pd); ctx.prices = items; ctx.pricesDoc = pd;
+    }
+    del_('ledger', id);
+  }
+  return { type: '가계부삭제', id: id, status: 'deleted', trashId: trashId, date: doc.date, vendor: doc.vendor, total: num_(doc.total),
+    pricesReverted: reverted.map(x => x.name + ' ' + x.from.per + ' → ' + x.to.per), pricesKept: kept };
+}
+function ledRestore_(r, dry) {
+  const d = r.data || {}; const id = String(d.id || '').trim(); const tid = String(d.trashId || '').trim();
+  if (!id && !tid) throw new Error('id 또는 trashId가 필요해요');
+  const t = list_('ledgerTrash').filter(x => (tid ? x.id === tid : x.data.id === id) && !x.data.restored).sort((a, b) => (b.data.deletedAt || 0) - (a.data.deletedAt || 0))[0];
+  if (!t) return { type: '가계부복원', id: id || tid, status: 'nothing', why: '되돌릴 삭제 기록이 없어요' };
+  const lid = t.data.id;
+  if (get_('ledger', lid)) return { type: '가계부복원', id: lid, status: 'exists', why: '같은 id 가계부가 이미 있어요' };
+  const ctx = appCtx_(); const P = ctx.prices; const re = [], skip = [];
+  (t.data.prices || []).forEach(x => { const cur = P[x.name];
+    if (cur && Math.abs(Number(cur.per) - Number(x.to.per)) < 1e-9) re.push(x); else skip.push(x.name); });
+  if (!dry) {
+    set_('ledger', lid, t.data.doc);
+    if (re.length) {
+      const items = Object.assign({}, P); re.forEach(x => { items[x.name] = x.from; });
+      const pd = Object.assign({}, ctx.pricesDoc, { items: items, at: Date.now() }); set_('est', '_prices', pd); ctx.prices = items; ctx.pricesDoc = pd;
+    }
+    patch_('ledgerTrash', t.id, { restored: Date.now() });
+  }
+  return { type: '가계부복원', id: lid, status: 'restored', date: t.data.doc.date, vendor: t.data.doc.vendor, total: num_(t.data.doc.total),
+    pricesReapplied: re.map(x => x.name), pricesSkipped: skip };
+}
+function del_(col, id) {
+  const res = req_('delete', BASE + col + '/' + encodeURIComponent(id));
+  if (res.getResponseCode() !== 200) throw new Error(col + ' 삭제 실패 ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 200));
+}
+
 // ---- Firestore 쓰기·읽기 ----
 function req_(method, url, payload) {
   const o = { method: method, muteHttpExceptions: true, contentType: 'application/json',
@@ -350,6 +453,7 @@ function summary_(r) {
   const a = [];
   (r.stock || []).forEach(x => { if (x.stock === 'unmatched') a.push('재고X ' + x.n); else if (x.stock) a.push(x.stock.item + ' +' + x.stock.add); });
   (r.prices || []).forEach(p => a.push('단가 ' + (p.priceName || p.n) + ' ' + p.status + (p.per != null ? ' ' + p.per + '/' + p.u : '')));
+  if (r.type === '가계부삭제' || r.type === '가계부복원') a.push((r.vendor || '') + ' ' + (r.total || '') + (r.why ? ' (' + r.why + ')' : '') + ((r.pricesReverted || []).length ? ' 단가 되돌림 ' + r.pricesReverted.join(', ') : ''));
   if (r.type === '보정' || r.type === '보정되돌리기') a.push((r.name || r.id || '') + ' ' + (r.new != null ? r.old + ' → ' + r.new : r.to != null ? r.from + ' → ' + r.to : '') + (r.why ? ' (' + r.why + ')' : ''));
   return a.join(' / ').slice(0, 5000);
 }
