@@ -137,8 +137,21 @@ function appCtx_() {
 const LED_ALIAS_ = [[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i, 'i032'], [/식용유|대두유|콩기름/, 'i065'], [/깐풍기/, 'i092']];
 function lcs_(a, b) { let m = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k++; if (k > m) m = k; } return m; }
 const NOT_STOCK_ = /김밥말이|젓가락|에스지/;   // 앱 index.html NOT_STOCK과 같게
+// 카스 0.0(무알콜 330ml)은 일반 카스와 따로 (앱 CASS0·drinkQty와 같게)
+const CASS0_ = /^(?!.*(?:물티슈|티슈|소독|세정|가글)).*(?:무\s*알[콜코]|논\s*알[콜코]|(?:^|[^\d.,])0\.0(?![\d]|\s*(?:kg|g|l|ml)(?![a-z]))|카스[^\d]{0,6}330)/i;
+const DRINK_BOX_ = { d01: 24, d02: 24, d03: 24, d04: 24, d05: 24, d06: 24, d07: 24, d08: 20, d09: 20, d10: 20, d11: 20 };   // 1박스 = 몇 병·캔
+function drinkQty_(q, box) {
+  const s = String(q || '').replace(/,/g, '').replace(/[\d.]+\s*(?:ml|l|cc)(?![a-z])/gi, ' ');
+  const c = s.match(/(-?[\d.]+)\s*(?:개|캔|병|ea|btl?)(?![a-z])/i), b = s.match(/(-?[\d.]+)\s*(?:박스|상자|짝|box)/i);
+  if (c) return b && +b[1] > 1 && +c[1] === box ? b[1] * box : +c[1];
+  if (b) return b[1] * box;
+  const m = s.match(/-?[\d.]+/); const n = m ? +m[0] : 1; return Math.abs(n) >= box ? n : n * box;
+}
 function ledOrd_(orders, n) {
   if (NOT_STOCK_.test(String(n || ''))) return null;
+  const c0 = o => CASS0_.test(String(o.name || ''));
+  if (CASS0_.test(String(n || ''))) return orders.filter(c0)[0] || null;
+  orders = orders.filter(o => !c0(o));
   const al = LED_ALIAS_.filter(a => a[0].test(String(n || '')))[0];
   if (al) { const o = orders.filter(z => z.id === al[1])[0]; if (o) return o; }
   const n0 = String(n || '').replace(/\s/g, ''); n = n0.replace(/\(.*?\)/g, '') || n0; if (n.length < 2) return null;
@@ -152,6 +165,8 @@ function ledOrd_(orders, n) {
   return hit.length === 1 ? hit[0] : null;
 }
 function ordQty_(o, q) {
+  const bx = DRINK_BOX_[o.id], un = String(o.unit || '').replace(/\(.*\)/, '').trim();
+  if (bx && /^(개|캔|병|박스)$/.test(un)) return drinkQty_(q, bx) / (un === '박스' ? bx : 1);
   const s = String(q || '').replace(/,/g, ''); const m = s.match(/-?[\d.]+/); if (!m) return 1; const n = +m[0];
   const kg = /\d\s*(kg|k(?![a-z]))/i.test(s), g = /\d\s*g(?![a-z])/i.test(s) && !kg; const u = String(o.unit || ''); const p = u.match(/([\d.]+)\s*(kg|g)\b/i);
   if ((kg || g) && p) { const per = p[2].toLowerCase() === 'kg' ? +p[1] : p[1] / 1000; return (g ? n / 1000 : n) / per; }
@@ -159,6 +174,7 @@ function ordQty_(o, q) {
   return n;
 }
 function estParse_(q, it) {
+  if (/^ed\d\d$/.test(it.id) && Number(it.box) > 1) return drinkQty_(q, Number(it.box));
   const s = String(q || '').replace(/,/g, ''); let m;
   if (it.unit === 'kg') { if ((m = s.match(/(-?[\d.]+)\s*(kg|k(?![a-z]))/i))) return +m[1]; if ((m = s.match(/(-?[\d.]+)\s*g(?![a-z])/i))) return m[1] / 1000; }
   else { if ((m = s.match(/(-?[\d.]+)\s*(개|마리|캔|알|ea)/i))) return +m[1]; if (it.ml && (m = s.match(/(-?[\d.]+)\s*(ml|l)(?![a-z])/i))) return m[1] * (m[2].toLowerCase() === 'l' ? 1000 : 1) / it.ml; }
@@ -169,7 +185,7 @@ function stockOf_(ctx, i) {
   const r = { n: i.n };
   const o = ledOrd_(ctx.orders, i.n);
   if (o) r.stock = { item: o.name, add: round_(ordQty_(o, i.q)), unit: o.unit || '' };
-  const e = NOT_STOCK_.test(String(i.n)) ? [] : ctx.est.filter(x => (x.match || []).filter(Boolean).some(k => String(i.n).indexOf(k) >= 0));
+  const e = NOT_STOCK_.test(String(i.n)) ? [] : ctx.est.filter(x => CASS0_.test(String(i.n)) ? x.id === 'ed11' : x.id !== 'ed11' && (x.match || []).filter(Boolean).some(k => String(i.n).indexOf(k) >= 0));
   if (e.length) r.estimate = e.map(x => ({ item: x.name, add: round_(estParse_(i.q, x)), unit: x.unit || '' }));
   if (!o && !e.length) r.stock = 'unmatched';
   return r;
@@ -178,7 +194,8 @@ function stockOf_(ctx, i) {
 // ---- 재료 단가 ----
 function priceKey_(prices, name) {
   const k = nrmP_(name); if (k.length < 2) return null;
-  const keys = Object.keys(prices);
+  const keys = Object.keys(prices).filter(m => CASS0_.test(m) === CASS0_.test(String(name || '')));   // 카스 0.0 단가와 일반 카스 단가를 섞지 않아요
+  if (CASS0_.test(String(name || '')) && keys.length === 1) return keys[0];
   const ex = keys.filter(m => nrmP_(m) === k); if (ex.length === 1) return ex[0];
   const c = keys.filter(m => { const b = nrmP_(m); return b.length >= 2 && (k.indexOf(b) >= 0 || b.indexOf(k) >= 0); });
   return c.length === 1 ? c[0] : null;
