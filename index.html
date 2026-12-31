@@ -765,7 +765,22 @@ async function migrateLed1223(){if(!S.cfgReady||!(S.estLed||[]).length){if((S.l2
 async function migrateInv1224(){if(!S.cfgReady||!(S.staff||[]).length){if((S.inTry=(S.inTry||0)+1)<30)setTimeout(()=>migrateInv1224().catch(()=>{}),3000);return}if((S.cfg||{}).inv1224>=1)return;
   for(const s of S.staff)if(!s.off&&/지호|미루/.test(String(s.name||'').replace(/\s/g,''))&&s.inv==null)if(!await put('staff',s.id,{...stripId(s),inv:true}))return;
   await putCfg({inv1224:1})}
-async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateCp1209()}catch(e){}try{await migrateShirt1209()}catch(e){}try{await migrateLed1210()}catch(e){}try{await migrateLed1211()}catch(e){}try{await migrateCp1211()}catch(e){}try{await migrateCp1213()}catch(e){}try{await migrateLed1213()}catch(e){}try{await fixVeg1212()}catch(e){}try{await migrateLed1214()}catch(e){}try{await migrateNv1214()}catch(e){}try{await migrateCp1215()}catch(e){}try{await migrateQty1216()}catch(e){}try{await migratePx1211()}catch(e){}try{await migratePx1211b()}catch(e){}try{await migratePx1211c()}catch(e){}try{await migrateBatch1212()}catch(e){}try{await migratePx1212()}catch(e){}try{await migrateMeat1212()}catch(e){}try{await migrateBatch1215()}catch(e){}try{await migrateBanxeo1215()}catch(e){}try{await migrateFill1215()}catch(e){}try{await migrateFill1215b()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateSoup500()}catch(e){}try{await migrateGalbiSauce()}catch(e){}try{await migrate1217()}catch(e){}try{await migrateOnion1217()}catch(e){}try{await migrateLed1217r()}catch(e){}try{await migrateAsia1217()}catch(e){}try{await migrateStaff1220()}catch(e){}try{await migrateInv1224()}catch(e){}try{await migrateLed1219()}catch(e){}try{await migrateLed1221()}catch(e){}try{await migrateNv1222()}catch(e){}try{await migrateLed1222()}catch(e){}try{await migrateLed1223()}catch(e){}try{await migrateDrop1209()}catch(e){}try{await migratePx1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateCass1230()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
+/* 12/31 원하: 쌀국수 고기를 아롱사태 → 차돌양지(KILCOY·호주산)로. 재고표·예상 재고·단가(12/29 다민푸드 19.66kg 281,138원 = 14.3원/g) 추가, 메뉴 레시피 전환(g수 그대로). 아롱사태 품목은 남겨 둠.
+   예상 재고는 12/28 밤 0kg에서 시작 → 12/29 가계부 매입부터 입고로 잡혀요. 하루 사용량·보정값은 아롱사태 것을 이어받아요. 레시피를 다 볼 수 있는 원하 계정에서만, 한 번만. */
+async function migrateBrisket(){if(!isOwner())return;if(!S.cfgReady||!S.orders.length||!S.est.length||!(S.recipes||[]).length||!(S.estMeta||{})._prices||!((S.cfg||{}).m1217>=1)){if((S.brTry=(S.brTry||0)+1)<30)setTimeout(()=>migrateBrisket().catch(()=>{}),3000);return}if((S.cfg||{}).brisket>=1)return;
+  const a=S.est.find(x=>x.id==='e01')||{},eid=brId();
+  if(!S.est.find(x=>x.id===eid)&&!await put('est',eid,{name:'차돌양지',unit:'kg',perDay:Number(a.perDay)||0,box:20,factor:Number(a.factor)||1,match:['차돌양지','우)차돌양지','KILCOY'],ml:null,order:(Number(a.order)||0)+.5,lead:Number(a.lead)||1,...(a.sat!=null?{sat:a.sat}:{}),hint:'kg로 세어 주세요 (1박스 약 20kg)',base:{qty:0,at:new Date('2026-12-28T23:59:00+09:00').getTime(),date:'2026-12-28'}}))return;
+  const o=S.orders.find(x=>x.id==='i084')||{},had=S.orders.find(x=>/차돌\s*양지/.test(String(x.name||'')));
+  if(!had){if(!await put('orders','i084b',{grp:o.grp||'g9',name:'차돌양지',min:o.min??null,minText:o.minText||'',unit:'kg',th:o.th??null,order:(Number(o.order)||0)+.5,vendor:o.vendor||'',est:eid}))return}
+  else if((had.est!==eid||had.unit!=='kg')&&!await put('orders',had.id,{...stripId(had),unit:'kg',est:eid}))return;
+  const P=S.estMeta._prices;if(!(P.items||{})[BRIS_NAME]&&!await put('est','_prices',{...stripId(P),items:{...P.items,[BRIS_NAME]:{per:14.3,u:'g',src:'다민푸드 2026-12-29 (19.66kg 281,138원)',at:Date.now()}},at:Date.now()}))return;
+  for(const r of S.recipes){if(r.cat==='단종')continue;const bt=/대량|배치/.test(r.name);let ch=false;
+    const ing=(r.ing||[]).map(i=>{if(!/^\s*아롱사태/.test(String(i.n)))return i;if(ckMeat(String(i.n))){ch=true;return {...i,n:'차돌양지(삶은 후)'}}
+      /* 육수 배치의 생고기: 무게로 적혀 있으면 그 무게 그대로, 덩어리 수면 덩어리 크기가 달라서 삶은 후 무게(12/17 약 3.2kg)로 */
+      if(!bt)return i;ch=true;return /^(g|kg)$/i.test(String(i.u||''))?{...i,n:BRIS_NAME}:{...i,n:BRIS_NAME,q:'삶은 후 약 3.2kg 분량',u:''}});
+    if(ch&&!await put('recipes',r.id,{...stripId(r),ing,note:((r.note||'')+' · 12/31 아롱사태 → 차돌양지 (g수 그대로, 수율 실측 전)').replace(/^ · /,'')}))return}
+  await putCfg({brisket:1,...((S.cfg||{}).brisketFrom?{}:{brisketFrom:BRIS_FROM})})}
+async function migrateFB(){if(migrated||!FB||!db||!S.admin)return;migrated=true;try{await migrateUnits()}catch(e){}try{await migrateLedKakao()}catch(e){}try{await migrateLedShots()}catch(e){}try{await migrateCp1209()}catch(e){}try{await migrateShirt1209()}catch(e){}try{await migrateLed1210()}catch(e){}try{await migrateLed1211()}catch(e){}try{await migrateCp1211()}catch(e){}try{await migrateCp1213()}catch(e){}try{await migrateLed1213()}catch(e){}try{await fixVeg1212()}catch(e){}try{await migrateLed1214()}catch(e){}try{await migrateNv1214()}catch(e){}try{await migrateCp1215()}catch(e){}try{await migrateQty1216()}catch(e){}try{await migratePx1211()}catch(e){}try{await migratePx1211b()}catch(e){}try{await migratePx1211c()}catch(e){}try{await migrateBatch1212()}catch(e){}try{await migratePx1212()}catch(e){}try{await migrateMeat1212()}catch(e){}try{await migrateBatch1215()}catch(e){}try{await migrateBanxeo1215()}catch(e){}try{await migrateFill1215()}catch(e){}try{await migrateFill1215b()}catch(e){}try{await migrateLed1207()}catch(e){}try{await fixVeg1207()}catch(e){}try{await fixCj1207()}catch(e){}try{await migrateLed1208()}catch(e){}try{await addReports()}catch(e){}try{await migrateLed1209()}catch(e){}try{await migrateBoyang()}catch(e){}try{await migrateSoup600()}catch(e){}try{await migrateGalbi()}catch(e){}try{await migrateSoup500()}catch(e){}try{await migrateGalbiSauce()}catch(e){}try{await migrate1217()}catch(e){}try{await migrateOnion1217()}catch(e){}try{await migrateLed1217r()}catch(e){}try{await migrateAsia1217()}catch(e){}try{await migrateStaff1220()}catch(e){}try{await migrateInv1224()}catch(e){}try{await migrateLed1219()}catch(e){}try{await migrateLed1221()}catch(e){}try{await migrateNv1222()}catch(e){}try{await migrateLed1222()}catch(e){}try{await migrateLed1223()}catch(e){}try{await migrateDrop1209()}catch(e){}try{await migratePx1209()}catch(e){}try{await migrateDrinks()}catch(e){}try{await migrateCass1230()}catch(e){}try{await migrateBrisket()}catch(e){}try{await migrateUnits2()}catch(e){}try{await migrateUnits3()}catch(e){}try{await migrateUnits4()}catch(e){}try{await migrateUnits5()}catch(e){}try{await migrateUnits6()}catch(e){}try{await migrateUnits7()}catch(e){}try{await migrateUnits8()}catch(e){}try{await migrateUnits9()}catch(e){}try{await migrateWorld()}catch(e){}try{await addSales()}catch(e){}try{await syncBases()}catch(e){}try{await syncPrepWk()}catch(e){}try{
   const st=await db.collection('staff').get();const ws=Object.fromEntries((await db.collection('wages').get()).docs.map(d=>[d.id,d.data()]));const cur={};
   for(const d of st.docs){const x=d.data(),id=d.id,w=ws[id]||{};
     const hist=Array.isArray(w.hist)&&w.hist.length?w.hist:[{from:'2000-01-01',wage:Number(x.wage)||0}];
@@ -878,7 +893,24 @@ function ordEst(o){if(!S.mgr||!S.est||!S.est.length)return null;const eid=o.est|
   return per?{it,per}:null}
 /* 가계부 품목 줄 → 재고표 품목 (이름이 같거나, 한 품목만 겹칠 때) */
 /* 명세서 이름이 재고표 이름과 전혀 다른 것 */
-const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i,'i032'],[/식용유|대두유|콩기름/,'i065'],[/깐풍기/,'i092']];
+const LED_ALIAS=[[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i,'i032'],[/식용유|대두유|콩기름/,'i065'],[/깐풍기/,'i092'],[/^(?!.*(?:아롱|사태|스지)).*(?:차돌\s*양지|KILCOY)/i,'i084b']];
+/* ---------- 쌀국수 고기 전환: 아롱사태(e01) → 차돌양지(e01b) (12/31 원하) ----------
+   전환일(cfg.brisketFrom)부터는 판매·만듦·메뉴 폐기가 차돌양지에서 빠지고, 그 전 날짜는 아롱사태 그대로예요. 아롱사태는 남은 양만 보여 주고 발주 추천은 안 해요.
+   KILCOY는 상표라 다른 부위(아롱사태·스지)가 같이 적힌 줄은 빼요. 같은 규칙이 Webhook.gs(BRIS_·brisQty_)에도 있으니 같이 고칠 것. */
+const BRIS=/^(?!.*(?:아롱|사태|스지)).*(?:차돌\s*양지|KILCOY)/i,BRIS_NAME='차돌양지(KILCOY·호주산)',BRIS_FROM='2026-12-31';
+let brK=null,brV='e01b';
+const brId=()=>{if(brK!==S.est){brK=S.est;brV=((S.est||[]).find(x=>x.id==='e01b')||(S.est||[]).find(x=>/차돌\s*양지/.test(String(x.name)))||{id:'e01b'}).id}return brV};
+const brFrom=()=>(S.cfg||{}).brisketFrom||BRIS_FROM;
+const isMeat=id=>id==='e01'||id===brId();
+/* 그날 쓰는 쌀국수 고기 품목 */
+const meatOn=day=>day>=brFrom()?brId():'e01';
+/* 하루치 사용량 표에서 쌀국수 고기를 그날 쓰는 품목으로 */
+function meatUse(u,day){const b=brId();const q=(u.e01||0)+(u[b]||0);if(!q)return u;const o={...u};delete o.e01;delete o[b];o[meatOn(day)]=q;return o}
+const dishUse=(k,id,day)=>meatUse(menuT().dish[k]||{},day)[id]||0;
+/* 차돌양지 한 줄 → kg. 박스 무게가 매번 달라서 수량 칸에 kg가 없으면 품목명의 kg를 봐요 ('차돌양지 19.66kg','1박스' → 19.66) */
+function brisQty(q,n,box){q=String(q??'').replace(/,/g,'');const w=x=>{const m=String(x||'').replace(/,/g,'').match(/(-?[\d.]+)\s*(kg|k(?![a-z])|g(?![a-z]))\s*(?:[x×*]\s*(\d+)(?![\d.]))?/i);return m?m[1]*(/^k/i.test(m[2])?1:.001)*(m[3]?+m[3]:1):null};
+  const a=w(q);if(a!=null)return a;const m=q.match(/-?[\d.]+/),c=m?+m[0]:1,b=w(n);if(b!=null)return Math.abs(c-b)<.01||c%1||Math.abs(c)>=5?c:c*b;
+  return /박스|상자|box/i.test(q)||(!(c%1)&&Math.abs(c)<5)?c*(Number(box)||1):c}
 /* 같은 이름은 한 번만 맞춰 보고 기억해요 (재고표 품목 이름이 바뀌면 새로). 가계부 줄 × 재고표 품목만큼 불려서, 매번 계산하면 앱이 멈춰요 */
 let loK=null,loS='',loM=null,loI=null;
 function ledOrd(n){if(loK!==S.orders){loK=S.orders;loI=new Map(S.orders.map(o=>[o.id,o]));const g=JSON.stringify(S.orders.map(o=>[o.id,o.name]));if(g!==loS||!loM){loS=g;loM=new Map()}}
@@ -896,7 +928,7 @@ function lcs(a,b){let m=0;for(let i=0;i<a.length;i++)for(let j=0;j<b.length;j++)
 const DRINK_BOX=Object.fromEntries(DRINKS.flatMap(d=>[[d.oid,d.box],[d.id,d.box]]));
 function drinkQty(q,box){const s=String(q||'').replace(/,/g,'').replace(/[\d.]+\s*(?:ml|l|cc)(?![a-z])/gi,' ');const c=s.match(/(-?[\d.]+)\s*(?:개|캔|병|ea|btl?)(?![a-z])/i),b=s.match(/(-?[\d.]+)\s*(?:박스|상자|짝|box)/i);
   if(c)return b&&+b[1]>1&&+c[1]===box?b[1]*box:+c[1];if(b)return b[1]*box;const m=s.match(/-?[\d.]+/);const n=m?+m[0]:1;return Math.abs(n)>=box?n:n*box}
-function ordQty(o,q){if(DRINK_BOX[o.id]){const k=packOf(o);if(k)return drinkQty(q,DRINK_BOX[o.id])/k.b}const s=String(q||'').replace(/,/g,'');const m=s.match(/-?[\d.]+/);if(!m)return 1;const n=+m[0];
+function ordQty(o,q,n0){if(o.id==='i084b'||(o.est&&o.est===brId()))return brisQty(q,n0,20);if(DRINK_BOX[o.id]){const k=packOf(o);if(k)return drinkQty(q,DRINK_BOX[o.id])/k.b}const s=String(q||'').replace(/,/g,'');const m=s.match(/-?[\d.]+/);if(!m)return 1;const n=+m[0];
   const kg=/\d\s*(kg|k(?![a-z]))/i.test(s),g=/\d\s*g(?![a-z])/i.test(s)&&!kg;const u=String(o.unit||'');const p=u.match(/([\d.]+)\s*(kg|g)\b/i);
   /* 12/16: 무게는 kg·g 바로 앞 숫자로 (×N이면 곱해요). '1박스 (2kg×6)' → 12kg, '2팩 (4kg)' → 4kg. 예전엔 맨 앞 숫자(1, 2)를 kg로 읽어서 단가가 2배·12배로 튀었어요 */
   if((kg||g)&&p){const per=p[2].toLowerCase()==='kg'?+p[1]:p[1]/1000;const w=s.match(/([\d.]+)\s*(kg|k(?![a-z])|g(?![a-z]))\s*(?:[x×*]\s*(\d+))?/i);const wn=w?+w[1]*(w[3]?+w[3]:1):n;return (g?wn/1000:wn)/per}
@@ -909,13 +941,13 @@ function buyLed(){const L=S.estLed||[];if(blK===L&&blO===S.orders&&blV)return bl
     return !real.some(r=>r.d>=d0&&r.d<=d1&&my.filter(k=>r.ids.has(k)).length*2>=my.length)})}
 let obK=null,obO=null,obV=null;
 function buysByOrd(){const L=buyLed();if(obK===L&&obO===S.orders)return obV;const m={};
-  for(const x of L)for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q);if(isFinite(q))(m[t.id]=m[t.id]||[]).push({d:String(x.date||''),at:x.at||0,q})}
+  for(const x of L)for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q,i.n);if(isFinite(q))(m[t.id]=m[t.id]||[]).push({d:String(x.date||''),at:x.at||0,q})}
   obK=L;obO=S.orders;return obV=m}
 function ordBuys(o,T){let sum=0;const fd=dkey(new Date(T));for(const x of buysByOrd()[o.id]||[])if(x.d>fd||(x.d===fd&&x.at>T))sum+=x.q;return sum}
 /* 아직 실사 두 번이 없는 품목: 최근 120일 가계부 구매량으로 하루 사용량 시작값 */
 let r0m=null,r0k=null;
 function ordRate0(o){const k=[S.estLed,S.orders];if(!r0m||r0k[0]!==k[0]||r0k[1]!==k[1]){r0k=k;r0m={};const acc={};
-    for(const x of buyLed())for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q);if(!(isFinite(q)&&q>0))continue;const a=acc[t.id]=acc[t.id]||{sum:0,n:0,first:null};a.sum+=q;a.n++;const d=String(x.date);if(!a.first||d<a.first)a.first=d}
+    for(const x of buyLed())for(const i of x.items||[]){const t=ledOrd(i.n);if(!t)continue;const q=ordQty(t,i.q,i.n);if(!(isFinite(q)&&q>0))continue;const a=acc[t.id]=acc[t.id]||{sum:0,n:0,first:null};a.sum+=q;a.n++;const d=String(x.date);if(!a.first||d<a.first)a.first=d}
     for(const [id,a] of Object.entries(acc)){if(a.n<2)continue;const days=(Date.now()-new Date(a.first+'T00:00').getTime())/864e5;if(days>=14)r0m[id]=a.sum/days}}
   return r0m[o.id]||0}
 /* ---------- 폐기 · 직원 식사 ----------
@@ -926,7 +958,7 @@ const W_KIND={waste:'폐기',meal:'직원 식사'};
 const W_DISH={'보양':'보양쌀국수','아롱스지':'아롱사태 스지쌀국수','왕갈비':'왕갈비 쌀국수','불맛':'직화고기 쌀국수','하프':'하프 쌀국수','팟타이':'팟타이','타이거':'타이거새우 팟타이','달걀새우':'달걀새우 팟타이','분짜':'분짜','팍풍':'모닝글로리돼지덮밥','카파오':'바질돼지고기덮밥','볶음밥':'생새우볶음밥','반쎄오':'반쎄오','푸팟퐁':'푸팟퐁커리','공심채':'모닝글로리','짜조6':'고기 짜조 6P','모듬':'모듬튀김','칠리':'칠리새우','크림':'크림새우'};
 function ordWaste(o,T){let sum=0;for(const x of S.waste)if(x.oid===o.id&&x.at>T)sum+=Number(x.q)||0;return sum}
 function estWaste(it,T,f,pm,to){let raw=0,dish=0;const list=[];for(const x of S.waste){if(!(x.at>T)||(to&&x.at>to))continue;let q=0;const n=Number(x.q)||0;
-    if(x.dish){if(pm)continue;q=((menuT().dish[x.dish]||{})[it.id]||0)*n*f;dish+=q}
+    if(x.dish){if(pm)continue;q=dishUse(x.dish,it.id,x.wd||dkey(new Date(x.at)))*n*f;dish+=q}
     else if(x.eid){if(x.eid!==it.id)continue;q=n;raw+=q}
     else if(!S.mgr){if(x.oid!==it.oid)continue;q=n*it.per;raw+=q}
     else{const o=S.orders.find(z=>z.id===x.oid);const L=o&&ordEst(o);if(!L||L.it.id!==it.id)continue;q=n*L.per;raw+=q}
@@ -951,7 +983,7 @@ function autoVal0(o){const L=ordEst(o);if(L){const c=estCalc(L.it);if(!c)return 
   const r=Number(o.rate)||ordRate0(o);const v=(S.stockDoc.c||{})[o.id];if(v==null||v===''||!isFinite(Number(v)))return null;const T=(S.stockDoc.t||{})[o.id]||S.stockDoc.at;if(!T)return null;const b=ordBuys(o,T);const pt=prepTake('o',o.id,T).sum+ordWaste(o,T);if(!r&&!b&&!pt)return null;return Math.max(0,Number(v)+b-pt-r*Math.max(0,(Date.now()-T)/864e5))}
 /* 남은 수량: 방금(30분 안) 넣은 값은 그대로, 그 뒤로는 실사값에서 사용량을 깎고 입고를 더한 자동 예상값 */
 function effVal(o){const v=stockVal(o.id);const tt=(S.stockDoc.t||{})[o.id];const fresh=v!==''&&(o.id in S.pend||(!!tt&&Date.now()-tt<30*6e4));if(fresh||!S.mgr)return v;const a=autoVal(o);return a==null?v:String(Math.round(a*10)/10)}
-function need(o){const v=effVal(o);if(shortVal(o.id))return true;if(v===''||o.min==null||o.min==='')return false;return Number(v)<=Number(o.min)}
+function need(o){const v=effVal(o);if(shortVal(o.id))return true;if((o.est||EST_MAP[o.id])==='e01'&&meatOn(S.today)!=='e01')return false;if(v===''||o.min==null||o.min==='')return false;return Number(v)<=Number(o.min)}
 function report(o){const v=effVal(o);return o.th!=null&&o.th!==''&&v!==''&&Number(v)<Number(o.th)}
 const grpList=()=>[...S.groups].sort((a,b)=>(a.order??99)-(b.order??99));
 const itemsOf=g=>S.orders.filter(o=>o.grp===g).sort((a,b)=>(a.order??99)-(b.order??99)||String(a.name).localeCompare(b.name,'ko'));
@@ -1108,17 +1140,17 @@ function prepUses(){const k=[S.recipes,S.preps,S.orders,S.est];if(pmK&&k.every((
     const SC=PREP_SCALE[nrm(x.name)];let k=1;if(SC){const base=(r.ing||[]).find(i=>nrm(i.n)===SC.n||nrm(i.n).startsWith(SC.n));const ba=base&&ingAmt(base);const bg=ba?(/^(kg|l)$/i.test(ba.u)?ba.q*1000:ba.q):0;if(bg>0)k=SC.g/bg}
     for(const i0 of r.ing||[]){const i=k===1?i0:{...i0,q:Number(i0.q)*k};const a=ingAmt(i);if(!a||/^(물|정수|정수물|얼음|찬물|뜨거운물|온수|생수)$/.test(nrm(i.n)))continue;const g=/^(g|ml|cc)$/.test(a.u)?a.q:/^(kg|l)$/.test(a.u)?a.q*1000:null;if(g!=null&&g<=2)continue;
       const it=(S.est||[]).find(e=>(e.match||[]).filter(Boolean).some(kw=>String(i.n).includes(kw)));
-      if(it){let q=null;if(it.unit==='kg'&&g!=null)q=g/1000;else if(it.unit!=='kg'&&it.ml&&g!=null)q=g/it.ml;else if(it.unit!=='kg'&&!/^(g|ml|kg|l|cc)$/.test(a.u))q=a.q;if(q!=null){l.push({e:it.id,q});est.add(it.id);continue}}
+      if(it){let q=null;if(it.unit==='kg'&&g!=null)q=g/1000;else if(it.unit!=='kg'&&it.ml&&g!=null)q=g/it.ml;else if(it.unit!=='kg'&&!/^(g|ml|kg|l|cc)$/.test(a.u))q=a.q;if(q!=null){for(const e of isMeat(it.id)?['e01',brId()]:[it.id]){l.push({e,q});est.add(e)}continue}}
       const o=ingOrd(i.n);if(o){const sz=sizeOf(o);if(g!=null&&sz){l.push({o:o.id,q:g/sz});continue}if(g==null&&!/^(g|ml)$/.test(a.u)){l.push({o:o.id,q:a.q});continue}}
       miss[x.id].push(i.n)}}
   pmV={out,miss,est};return pmV}
 /* T 이후 만듦 기록으로 빠진 양 (재고표 품목 o 또는 예상 재고 품목 e) */
-function prepTake(key,id,T,to){const P=prepUses();let sum=0;const list=[];for(const x of S.preps){const u=(P.out[x.id]||[]).filter(z=>z[key]===id);if(!u.length)continue;const q=u.reduce((a,z)=>a+z.q,0);
-  for(const l of x.log||[])if(l.at>T&&!(to&&l.at>to)){const lq=q*(Number(l.n)||1);sum+=lq;list.push({d:dkey(new Date(l.at)),n:x.name+' 만듦'+(l.n&&l.n!==1?' '+l.n+'배치':''),q:-lq})}}return {sum,list}}
+function prepTake(key,id,T,to){const P=prepUses();let sum=0;const list=[];const mt=key==='e'&&isMeat(id);for(const x of S.preps){const u=(P.out[x.id]||[]).filter(z=>z[key]===id);if(!u.length)continue;const q=u.reduce((a,z)=>a+z.q,0);
+  for(const l of x.log||[])if(l.at>T&&!(to&&l.at>to)&&!(mt&&meatOn(dkey(new Date(l.at)))!==id)){const lq=q*(Number(l.n)||1);sum+=lq;list.push({d:dkey(new Date(l.at)),n:x.name+' 만듦'+(l.n&&l.n!==1?' '+l.n+'배치':''),q:-lq})}}return {sum,list}}
 function estBuys(it,fromDate,fromAt,to){const td=to?dkey(new Date(to)):null;const kw=(it.match||[]).filter(Boolean);let sum=0;const list=[];
   {const pt=prepTake('e',it.id,fromAt,to);sum-=pt.sum;list.push(...pt.list)}
   for(const x of buyLed()){const d=String(x.date||'');if(d<fromDate||(d===fromDate&&(x.at||0)<=fromAt))continue;if(to&&(d>td||(d===td&&(x.at||0)>to)))continue;
-    for(const i of x.items||[])if(!NOT_STOCK.test(String(i.n||''))&&(CASS0.test(String(i.n||''))?it.id==='ed11':it.id!=='ed11'&&kw.some(k=>String(i.n||'').includes(k)))){const q=estParse(i.q,it);if(isFinite(q)){sum+=q;list.push({d,n:i.n,q})}}}
+    for(const i of x.items||[])if(!NOT_STOCK.test(String(i.n||''))&&(CASS0.test(String(i.n||''))?it.id==='ed11':it.id!=='ed11'&&(it.id===brId()?BRIS.test(String(i.n||''))||(!/아롱|사태|스지/.test(String(i.n||''))&&kw.some(k=>String(i.n||'').includes(k))):!BRIS.test(String(i.n||''))&&kw.some(k=>String(i.n||'').includes(k))))){const q=it.id===brId()?brisQty(i.q,i.n,it.box):estParse(i.q,it);if(isFinite(q)){sum+=q;list.push({d,n:i.n,q})}}}
   return {sum,list}}
 /* ---------- 판매 기반 사용량 · 자동 보정 · 추천 발주 ----------
    메뉴 1개당 재료 사용량(예상 재고 단위). 레시피 비율에 12/1~5 판매와 구매량을 맞춰 잡은 시작값이고,
@@ -1158,17 +1190,19 @@ function salesUse(sd,T){T=T||menuT();const out={};const add=(dk,m)=>{for(const [
   for(const [name,qty] of Object.entries(sd.items||{})){const k=T.alias[name]!=null?T.alias[name]:guessDish(name,T);if(!k||k==='_none')continue;
     if(T.sets[k])for(const [dk,m] of Object.entries(T.sets[k]))add(dk,m*qty);else add(k,qty)}return out}
 /* est 문서가 새로 오면 S.estMeta가 통째로 바뀌므로, 그대로면 지난 계산을 다시 써요 */
-const byMeta=f=>{let k=null,v=null;return()=>{if(k!==S.estMeta||!v){k=S.estMeta;v=f()}return v}};
+const byMeta=f=>{let k=null,m='',v=null;return()=>{const mk=brFrom()+brId();if(k!==S.estMeta||m!==mk||!v){k=S.estMeta;m=mk;v=f()}return v}};
 const salesDays=byMeta(()=>[...new Set([...Object.keys(SALES0),...Object.keys(S.estMeta||{}).filter(k=>k.startsWith('_sales_')).map(k=>k.slice(7))])].sort());
-const coveredSet=byMeta(()=>{const T=menuT();const s=new Set();for(const d of Object.values(T.dish))for(const e of Object.keys(d))s.add(e);return s});
-const useByDay=byMeta(()=>{const T=menuT();const map={};for(const d of salesDays())map[d]=salesUse(salesDoc(d),T);return map});
+const coveredSet=byMeta(()=>{const T=menuT();const s=new Set();for(const d of Object.values(T.dish))for(const e of Object.keys(d))s.add(e);if(s.has('e01'))s.add(brId());return s});
+const useByDay=byMeta(()=>{const T=menuT();const map={};for(const d of salesDays())map[d]=meatUse(salesUse(salesDoc(d),T),d);return map});
 /* 요일별 하루 사용량: 최근 8주 판매가 5일 이상 있으면 판매 기준, 아니면 입력해 둔 하루 사용량 */
 function rateOf(it){const U=useByDay();const cov=coveredSet().has(it.id);const days=salesDays().slice(-56);
-  if(!cov||days.length<5)return{src:'set',avg:Number(it.perDay)||0,wd:null};
-  const vals=days.map(d=>({d,u:(U[d]||{})[it.id]||0}));const avg=vals.reduce((a,x)=>a+x.u,0)/vals.length;
+  /* 쌀국수 고기는 전환 전·후 판매를 합쳐 하루 사용량을 잡고(차돌양지가 0부터 시작하지 않게), 그날 쓰는 품목에서만 빼요 */
+  const mt=isMeat(it.id),gate=mt?t=>meatOn(dkey(new Date(t)))===it.id:null;if(mt&&it.id==='e01'&&brFrom()<=dkey(new Date()))gate.off=true;
+  if(!cov||days.length<5)return{src:'set',avg:gate&&gate.off?0:Number(it.perDay)||0,day:Number(it.perDay)||0,wd:null,gate};
+  const vals=days.map(d=>({d,u:mt?((U[d]||{}).e01||0)+((U[d]||{})[brId()]||0):(U[d]||{})[it.id]||0}));const avg=vals.reduce((a,x)=>a+x.u,0)/vals.length;
   const wd=[0,1,2,3,4,5,6].map(w=>{const l=vals.filter(x=>new Date(x.d+'T00:00').getDay()===w);return l.length>=2?l.reduce((a,x)=>a+x.u,0)/l.length:avg});
-  return{src:'sales',avg,wd,n:days.length}}
-const rateOn=(R,t)=>R.wd?R.wd[new Date(t).getDay()]:R.avg;
+  return{src:'sales',avg:gate&&gate.off?0:avg,day:avg,wd,n:days.length,gate}}
+const rateOn=(R,t)=>R.gate&&!R.gate(t)?0:R.wd?R.wd[new Date(t).getDay()]:R.day??R.avg;
 /* to: 지난 시각 기준으로 계산 (직원이 센 실사를 나중에 관리자 앱이 반영할 때) */
 function estCalc(it,to){if(!rMemo||to)return estCalc0(it,to);const k='e:'+it.id;if(!rMemo.has(k))rMemo.set(k,estCalc0(it));return rMemo.get(k)}
 function estCalc0(it,to){const f=Number(it.factor)||1;if(!it.base)return null;const R=rateOf(it);const U=useByDay();const cov=coveredSet().has(it.id);const pm=prepUses().est.has(it.id);
@@ -1253,7 +1287,7 @@ function estCard(){if(!S.mgr||!isAdm())return '';const its=[...S.est].sort((a,b)
   return `<div class="card"><h2 data-a="estToggle" style="cursor:pointer">예상 남은 양 <span class="cnt">${S.estOpen?'접기 ▲':'펼치기 ▼'}</span></h2>${S.estOpen?`${rows||'<p class="mute">추적할 재료가 없어요.</p>'}
   <p class="mute" style="margin-top:8px">실사한 양 + 그 뒤 가계부 구매 − 사용량 − 폐기·직원 식사. 판매를 올린 날은 실제 판매 × 메뉴별 재료량으로, 없는 날은 요일별 평균으로 빼요. 주 1회 실사를 넣으면 품목마다 보정값과 안전 여유가 스스로 바뀌어요. 추천 발주는 ‘이번 배송이 다음 배송까지 버틸 양 + 반나절 여유 − 남은 양’이에요(밤에 시키면 다음 날 아침 도착, 토요일 배송 없음).${salesDays().length?' 판매 반영 '+salesDays().length+'일 (마지막 '+salesDays().slice(-1)[0].slice(5).replace('-','/')+')':''}</p>
   <div class="act"><label class="btn pri sm" style="display:inline-flex;align-items:center;cursor:pointer">판매 캡처 올리기<input type="file" id="shotFile" accept="image/*" multiple hidden></label><button class="btn sm" data-a="salesManual">직접 넣기</button><button class="btn sm" data-a="salesUp">판매 파일 올리기</button><button class="btn sm" data-a="estEdit">재료 편집</button></div>`:''}</div>`}
-const EST_MAP={d01:'ed01',d02:'ed02',d03:'ed03',d04:'ed04',d05:'ed05',d06:'ed06',d07:'ed07',d08:'ed08',d09:'ed09',d10:'ed10',d11:'ed11',i042:'e09',i054:'e10',i055:'e11',i056:'e12',i057:'e13',i062:'e15',i064:'e14',i070:'e17',i071:'e18',i084:'e01',i085:'e05',i087:'e03',i088:'e04',i089:'e07',i090:'e06',i102:'e02',i020:'e08',i028:'e16',i114:'e19'};
+const EST_MAP={d01:'ed01',d02:'ed02',d03:'ed03',d04:'ed04',d05:'ed05',d06:'ed06',d07:'ed07',d08:'ed08',d09:'ed09',d10:'ed10',d11:'ed11',i042:'e09',i054:'e10',i055:'e11',i056:'e12',i057:'e13',i062:'e15',i064:'e14',i070:'e17',i071:'e18',i084:'e01',i084b:'e01b',i085:'e05',i087:'e03',i088:'e04',i089:'e07',i090:'e06',i102:'e02',i020:'e08',i028:'e16',i114:'e19'};
 function estDays(o){if(!S.est||!S.est.length)return '';const eid=o.est||EST_MAP[o.id];const it=eid&&S.est.find(x=>x.id===eid);if(!it||!it.base)return '';const c=estCalc(it);if(!c||c.daysLeft==null)return '';const d=Math.max(0,c.daysLeft);const need=needDays(it);return ` <span class="mute" style="font-size:11px;font-weight:400;${d<need?'color:#b45309':''}">약 ${d<10?d.toFixed(1):Math.round(d)}일치</span>`}
 /* 주간 실사: 정한 요일(기본 월)에, 계산이 많이 틀렸던 품목·처음 품목·2주 넘게 안 센 품목만 */
 const silsaDay=()=>Number.isInteger((S.cfg||{}).silsaDay)?S.cfg.silsaDay:1;
@@ -1270,7 +1304,7 @@ const silsaStart=()=>{const d=new Date();const back=(d.getDay()-((S.pub&&!S.mgr&
 function pubSilsa(){if(!S.pubOk||!S.ledOk||!S.wasteOk||!S.stockReady||!S.est.length||!S.orders.length||!S.cfgReady)return;const now=Date.now();if(S.pubAt&&now-S.pubAt<60000)return;S.pubAt=now;
   const r3=x=>Math.round(x*1000)/1000;const sig=[S.today,silsaDay()],items=[];
   for(const it of [...S.est].sort((a,b)=>(a.order??99)-(b.order??99))){const E=estOrd(it);if(!E)continue;const c=estCalc(it);const f=Number(it.factor)||1;const e=estErr(it);
-    items.push({id:it.id,name:it.name,oid:E.o.id,unit:it.unit||'',per:E.per,hint:it.hint||'',f,err:e==null?null:r3(e),pm:prepUses().est.has(it.id),base:it.base?{qty:it.base.qty,at:it.base.at,date:it.base.date}:null,...(c?{buy:r3(c.buy.sum),use:r3(c.use-c.waste.dish),wd:[0,1,2,3,4,5,6].map(w=>r3((c.R.wd?c.R.wd[w]:c.R.avg)*f))}:{})});
+    items.push({id:it.id,name:it.name,oid:E.o.id,unit:it.unit||'',per:E.per,hint:it.hint||'',f,err:e==null?null:r3(e),pm:prepUses().est.has(it.id),base:it.base?{qty:it.base.qty,at:it.base.at,date:it.base.date}:null,...(c?{buy:r3(c.buy.sum),use:r3(c.use-c.waste.dish),wd:[0,1,2,3,4,5,6].map(w=>r3((c.R.gate&&!c.R.gate(now)?0:c.R.wd?c.R.wd[w]:c.R.avg)*f))}:{})});
     sig.push([it.name,E.o.id,it.unit,E.per,it.hint||'',f,e==null?null:r3(e),it.base&&it.base.at,it.base&&it.base.qty,c&&r3(c.buy.sum),c&&c.salesDays,c&&r3(c.R.avg)])}
   const k=JSON.stringify(sig);if((S.pub||{}).sig===k)return;put('store','silsa',{at:now,day:silsaDay(),items,sig:k}).catch(()=>{})}
 /* 직원 화면 계산: 저장해 둔 값에 그 뒤 하루 사용량과 폐기·식사를 더 빼요 */
@@ -1423,11 +1457,11 @@ function orderBase(){
    재료 단가 = 가계부 품목 줄의 최근 금액 ÷ 수량(재고표 단위) ÷ 1개 용량. 자체제조 소스·육수는 배치 재료비 ÷ 배치 양. */
 let ucK=null,ucV=null;
 function unitCosts(){const k=[S.estLed,S.orders];if(ucK&&ucK[0]===k[0]&&ucK[1]===k[1])return ucV;ucK=k;const m={};
-  for(const x of [...(S.estLed||[])].sort((a,b)=>String(a.date).localeCompare(b.date)))for(const i of x.items||[]){const amt=Number(i.amt)||0;if(amt<=0)continue;const o=ledOrd(i.n);if(!o)continue;const q=ordQty(o,i.q);if(!(q>0))continue;m[o.id]={per:amt/q,date:x.date}}
+  for(const x of [...(S.estLed||[])].sort((a,b)=>String(a.date).localeCompare(b.date)))for(const i of x.items||[]){const amt=Number(i.amt)||0;if(amt<=0)continue;const o=ledOrd(i.n);if(!o)continue;const q=ordQty(o,i.q,i.n);if(!(q>0))continue;m[o.id]={per:amt/q,date:x.date}}
   ucV=m;return m}
 function ingOrd(n){if(/불여우|고춧가루/.test(n)&&!/프릭|쥐똥/.test(n)){const id=/고운/.test(n)?'i009':'i008';const o=S.orders.find(z=>z.id===id);if(o)return o}const ak=Object.keys(ING_ALIAS).find(k=>String(n).replace(/\s/g,'').includes(k));return (ak&&S.orders.find(z=>z.id===ING_ALIAS[ak]))||ledOrd(n)}
 function batchCostPerG(name,seen){const key=nrm(name);const r=(S.recipes||[]).find(r=>/대량|배치/.test(r.name)&&(nrm(r.name).includes(key)||key.includes(nrm(r.name))));if(!r||seen.has(r.id))return null;seen.add(r.id);
-  let cost=0,g=0,miss=0;const lines=[];const brothB=/쌀국수육수/.test(nrm(r.name));for(const i of r.ing||[]){if(brothB&&/아롱사태/.test(i.n)){lines.push({n:i.n+' (그릇 고기로 따로 계산)',q:i.q,u:i.u,c:0});continue}const c=ingCost(i,seen);lines.push({n:i.n,q:i.q,u:i.u,c});const a=ingAmt(i);if(a&&/^(g|ml|cc)$/.test(String(a.u).toLowerCase()))g+=a.q;else if(a&&/^(kg|l)$/.test(String(a.u).toLowerCase()))g+=a.q*1000;if(c==null){if(a)miss++}else cost+=c}
+  let cost=0,g=0,miss=0;const lines=[];const brothB=/쌀국수육수/.test(nrm(r.name));for(const i of r.ing||[]){if(brothB&&/아롱사태|차돌양지/.test(i.n)){lines.push({n:i.n+' (그릇 고기로 따로 계산)',q:i.q,u:i.u,c:0});continue}const c=ingCost(i,seen);lines.push({n:i.n,q:i.q,u:i.u,c});const a=ingAmt(i);if(a&&/^(g|ml|cc)$/.test(String(a.u).toLowerCase()))g+=a.q;else if(a&&/^(kg|l)$/.test(String(a.u).toLowerCase()))g+=a.q*1000;if(c==null){if(a)miss++}else cost+=c}
   const L=String(r.name).match(/([\d.]+)\s*L/);const ov=Object.entries(BATCH_OUT).find(([k])=>nrm(r.name).includes(k));const tot=ov?ov[1]:L?Number(L[1])*1000:g;return tot?{per:cost/tot,miss,lines,name:r.name,tot}:null}
 /* 엑셀 단가에 없을 때 쓰는 기본값 (원하 배치 메모·명세서 기준). 꽃빵: 랜시 화권 3kg 16,550원, 1개 약 30g */
 const PX_BASE={'간장소스':{per:1.7778,u:'g'},'만능간장소스':{per:1.7778,u:'g'},'꽃빵':{per:5.5167,u:'g'},'화권':{per:5.5167,u:'g'},'짜조65g':{per:850,u:'개'},'Chang맥주320ml':{per:1937.5,u:'개'},'산미구엘페일필젠320ml':{per:2683.33,u:'개'},'타이거맥주330ml':{per:2340.79,u:'개'},'코코넛새우튀김':{per:550,u:'개'}};
@@ -1437,8 +1471,14 @@ function priceOf(n){const P=((S.estMeta||{})._prices||{}).items||{};if(P[n])retu
 const SOAK={i054:132/266,i055:155/300,i056:300/500};
 /* 아롱사태 수율: 레시피는 62.2%(11월) 기준 생고기 양. 사장님 실측 평균으로 고기 원가를 맞춰요 (12/10 사장님 OK). 새 실측 오면 여기에 추가 */
 const AR_YIELDS=[62.2,68.6,65.9],AR_BASE=62.2,AR_K=AR_BASE/(AR_YIELDS.reduce((a,b)=>a+b,0)/AR_YIELDS.length);
-/* 그릇에 올리는 아롱사태는 '삶은 후' 무게 → 생고기로 환산(실측 평균 수율)해서 생고기 단가 */
-function ingCost(i,seen){const n=String(i.n);if(/아롱사태/.test(n)&&/삶은/.test(n)){const a=ingAmt(i);if(!a)return 0;const g=/^(kg)$/i.test(a.u)?a.q*1000:a.q;const xp=priceOf('아롱사태(NB·미국산)')||priceLike('아롱사태')||{per:23.5};const y=AR_YIELDS.reduce((x,z)=>x+z,0)/AR_YIELDS.length/100;return Number(xp.per)*g/y}
+const arYield=()=>AR_YIELDS.reduce((x,z)=>x+z,0)/AR_YIELDS.length/100;
+/* 차돌양지 수율: 앱에서 넣은 실측(cfg.brisketYs) 평균. 실측 전에는 아롱사태 평균을 임시로 써요 */
+const brYs=()=>((S.cfg||{}).brisketYs||[]).filter(y=>y.raw>0&&y.ck>0&&y.ck<y.raw);
+const brYield=()=>{const l=brYs();return l.length?l.reduce((a,y)=>a+y.ck/y.raw,0)/l.length:arYield()};
+const ckMeat=n=>/삶은/.test(n)?/차돌양지/.test(n)?'br':/아롱사태/.test(n)?'ar':null:null;
+/* 그릇에 올리는 고기는 '삶은 후' 무게 → 생고기 g으로 환산 */
+function rawMeat(i){const k=ckMeat(String(i.n));const a=k&&ingAmt(i);return a?(/^kg$/i.test(a.u)?a.q*1000:a.q)/(k==='br'?brYield():arYield()):0}
+function ingCost(i,seen){const n=String(i.n);{const k=ckMeat(n);if(k){const xp=k==='br'?priceOf(BRIS_NAME)||{per:14.3}:priceOf('아롱사태(NB·미국산)')||priceLike('아롱사태')||{per:23.5};return Number(xp.per)*rawMeat(i)}}
   /* 예전 보정줄(아롱사태 −8g, 불맛 −48g)은 육수에서 고기를 뺀 뒤로 필요 없어서 0원 */
   if(/아롱사태/.test(n)&&Number(i.q)<0)return 0;
   const c=ingCost1(i,seen);return c!=null&&/아롱사태/.test(n)&&!/자체제조/.test(n)?c*AR_K:c}
@@ -1553,11 +1593,19 @@ let prK=null,prV=null;
 function sameItem(a,b){const f=x=>String(x||'').replace(/\(.*?\)|\[.*?\]/g,'').replace(/[^가-힣]/g,'');a=f(a);b=f(b);if(a.length<2||b.length<2)return false;if(a.includes(b)||b.includes(a))return true;
   const c=x=>{const y=x.replace(/(소스|육수|가루|주스|분말)$/,'');return y.length>=2?y:x};a=c(a);b=c(b);const l=lcs(a,b);return l>=2&&l/Math.min(a.length,b.length)>=.6}
 function priceRise(){if(prK&&prK[0]===S.estLed&&prK[1]===S.orders)return prV;prK=[S.estLed,S.orders];const h={};const vn=x=>credOf(x)||String(x||'').split('·')[0].trim();
-  for(const x of [...(S.estLed||[])].sort((a,b)=>String(a.date).localeCompare(b.date)))for(const i of x.items||[]){const amt=Number(i.amt)||0;if(amt<=0)continue;const o=ledOrd(i.n);if(!o)continue;const q=ordQty(o,i.q);if(!(q>0)||!(sameItem(i.n,o.name)||LED_ALIAS.some(([re,id])=>id===o.id&&re.test(i.n))))continue;(h[o.id]=h[o.id]||[]).push({o,n:i.n,per:amt/q,date:String(x.date),v:vn(x.vendor),vendor:x.vendor})}
+  for(const x of [...(S.estLed||[])].sort((a,b)=>String(a.date).localeCompare(b.date)))for(const i of x.items||[]){const amt=Number(i.amt)||0;if(amt<=0)continue;const o=ledOrd(i.n);if(!o)continue;const q=ordQty(o,i.q,i.n);if(!(q>0)||!(sameItem(i.n,o.name)||LED_ALIAS.some(([re,id])=>id===o.id&&re.test(i.n))))continue;(h[o.id]=h[o.id]||[]).push({o,n:i.n,per:amt/q,date:String(x.date),v:vn(x.vendor),vendor:x.vendor})}
   prV={};for(const [id,l] of Object.entries(h)){const b=l[l.length-1];const p=l.filter(z=>z.date<b.date&&sameItem(z.n,b.n));const a=p.filter(z=>z.v===b.v).pop()||p.pop();if(!a)continue;const up=b.per/a.per-1;if(up>=RISE_WARN-1e-9)prV[id]={o:b.o,a,b,up,chk:up>2}}
   return prV}
 function riseOf(n){const o=ingOrd(n);const r=o&&priceRise()[o.id];return r&&!r.chk?r:null}
 const upTag=r=>`<span class="ttag">${Math.round(r.up*100)}% 오름</span>`;
+/* 쌀국수 고기: 메뉴별 삶은 후 g·생고기 g·원가, 수율 실측 */
+const meatRows=()=>(S.recipes||[]).filter(r=>!/대량|배치/.test(r.name)&&r.cat!=='단종').flatMap(r=>{const i=(r.ing||[]).find(i=>ckMeat(String(i.n)));return i?[{r,i}]:[]}).sort((a,b)=>(a.r.order??99)-(b.r.order??99));
+function meatCard(){const l=meatRows();if(!l.length)return '';const Y=brYs();const xp=priceOf(BRIS_NAME);
+  return `<div class="card"><h2>쌀국수 고기 g수 <span class="cnt">차돌양지</span></h2>
+  <p class="mute" style="margin:0">${xp?'생고기 1kg '+won(xp.per*1000)+' · ':''}수율 ${(brYield()*100).toFixed(1)}% ${Y.length?'(실측 '+Y.length+'회 평균)':''}</p>
+  ${Y.length?'':'<div class="info">차돌양지 삶은 무게를 아직 안 재서, 아롱사태 평균 수율로 임시 계산했어요. 한 번 삶을 때 생고기와 삶은 후 무게를 재서 넣어 주세요.</div>'}
+  ${l.map(({r,i})=>`<div class="row" style="padding:8px 0"><span class="grow">${esc(r.name)}<br><span class="mute" style="font-size:12px">${esc(String(i.n).replace(/\(.*?\)/g,''))} · 생고기 약 ${Math.round(rawMeat(i))}g · ${won(Math.round(ingCost(i)))}</span></span><b>삶은 후 ${esc(String(i.q))}${esc(i.u||'g')}</b></div>`).join('')}
+  <div class="act" style="margin-bottom:0"><button class="btn pri" style="flex:1" data-a="meatEdit">g수·수율 고치기</button></div></div>`}
 function costView(){const mc=menuCosts();const pct=x=>Math.round(x*100)+'%';if(!mc.length)return `<div class="card"><h2>메뉴 원가</h2><p class="mute">메뉴 원가는 레시피가 보이는 사장님 화면에서 계산돼요.</p></div>`;
   const on=S.realM;const prev=(S.estMeta||{})['_wk_'+dkey(new Date(new Date(weekKey()+'T00:00').getTime()-7*864e5))];const F=feeDoc();const hot=mc.filter(m=>m.rate>COST_WARN).length;const R=Object.values(priceRise()).sort((a,b)=>a.chk-b.chk||b.up-a.up);const need_=!isNum(F.comm)||!isNum(F.pg)||!isNum(F.deliv)||!isNum(F.etc);
   return `<div class="card"><h2>메뉴 원가 <span class="cnt">${mc.length}개</span>${hot?` <span class="ttag">35% 초과 ${hot}개</span>`:''}</h2>
@@ -1566,6 +1614,7 @@ function costView(){const mc=menuCosts();const pct=x=>Math.round(x*100)+'%';if(!
   <p class="mute" style="margin:8px 0 0">${((S.estMeta||{})._prices)?'엑셀 재료 단가, 없으면 가계부 최근 단가':'가계부 최근 단가'} 기준${prev?' · 지난주 대비':''}</p>
   ${mc.map(m=>{const pv=prev&&prev.menu?prev.menu[m.name]:null;const df=pv!=null?m.rate-pv:null;const r=on?realMargin(m):null;const rec=S.recipes.find(z=>z.id===m.id);const ups=[...new Map(((rec||{}).ing||[]).map(i=>riseOf(i.n)).filter(Boolean).map(z=>[z.o.id,z])).values()];
     return `<div class="row" style="padding:8px 0;align-items:flex-start;cursor:pointer" data-a="menuCost" data-id="${esc(m.id)}"><span class="grow">${esc(m.name)} <span class="mute" style="font-size:12px">›</span>${m.rate>COST_WARN?' <span class="ttag">원가율 35% 초과</span>':''}${ups.length?` <span class="ttag">${esc(ups[0].o.name.replace(/\(.*?\)/g,'').trim())}${ups.length>1?' 외 '+(ups.length-1):''} 오름</span>`:''}<br><span class="mute" style="font-size:12px">${m.miss.length?'아는 재료만 ':''}원가 ${won(m.cost)} / ${won(m.price)}${m.miss.length?'':' · 마진 '+won(m.price-m.cost)}${m.dcost!=null?' · 배달 원가 '+won(m.dcost):''}${m.miss.length?` · <span style="color:#b45309">단가 없음 ${m.miss.length}: ${esc(m.miss.slice(0,4).join(', '))}${m.miss.length>4?' 등':''}</span>`:''}${r?`<br><b style="font-size:13px;${r.left<0?'color:var(--red)':'color:var(--ink)'}">배달 실마진${need_?'(수수료 등 빼기 전)':''} ${won(r.left)} (${pct(r.rate)})</b> · ${r.store?'매장가':'배달가'} ${won(r.P)}${(()=>{const o=r.miss.filter(x=>/용기값|재료 단가/.test(x));return o.length?`<br><span style="color:#b45309">안 뺀 값: ${o.join(', ')}</span>`:''})()}`:''}</span></span><b style="text-align:right;${m.miss.length?'color:var(--sub);font-weight:400':m.rate>COST_WARN?'color:var(--red)':''}">${m.miss.length?'일부만 ':''}${pct(m.rate)}${df!=null&&Math.abs(df)>=.01?`<br><span style="font-size:12px;color:${df>0?'var(--red)':'var(--grn)'}">${df>0?'▲':'▼'}${Math.round(Math.abs(df)*100)}%p</span>`:''}</b></div>`}).join('')}</div>
+  ${meatCard()}
   <div class="card"><h2>값이 오른 재료 <span class="cnt">15% 이상 · ${R.filter(x=>!x.chk).length}개</span></h2>${R.map(x=>{const us=String(x.o.unit||'개').replace(/\(.*\)/,'');return `<div class="row" style="padding:8px 0"><span class="grow">${esc(x.o.name)} ${x.chk?'<span class="ttag">수량 확인</span>':upTag(x)}<br><span class="mute" style="font-size:12px">${mdS(x.a.date)} ${won(x.a.per)} → ${mdS(x.b.date)} ${won(x.b.per)} (1${esc(us)}) · ${esc(String(x.b.vendor||'').split('·')[0].trim())}</span></span></div>`}).join('')||'<p class="mute">15% 이상 오른 재료가 없어요.</p>'}
   <p class="mute" style="margin-top:8px">가계부의 마지막 구매와 그 전 구매를 비교해요. ‘수량 확인’은 3배 넘게 뛰어서 수량이 잘못 적혔을 수 있는 줄이에요. 원가율은 재료단가표로 계산해서, 단가표가 안 바뀐 재료는 오른 값이 아직 반영되지 않아요.</p></div>`}
 function ledTabs(){return `<div class="tabs" style="margin-top:16px">${[['led','가계부'],['cred','거래처 미수금'],['cost','메뉴 원가']].map(([k,n])=>`<button class="${(S.ledV||'led')===k?'on':''}" data-a="ledV" data-v="${k}">${n}</button>`).join('')}</div>`}
@@ -1714,7 +1763,7 @@ const A={
     <div class="act"><button class="btn pri" style="flex:1;min-height:56px;font-size:18px" data-a="wSave">저장</button><button class="btn" style="min-height:56px" data-a="wAdd" data-k="${S.wKind}">다시 고르기</button></div>${o?'':'<p class="mute">그 메뉴에 들어가는 고기·면·숙주 같은 재료를 재고에서 빼요.</p>'}`)},
   async wSave(b){const T=S.wT,q=npVal();if(!T||!(q>0)){toast('수량을 넣어 주세요');return}const m=v('wm');const e={};
     /* e = 예상 재고 단위로 바꾼 양 (피클 웹훅이 합계를 낼 때 씀, 메뉴는 보정 전) */
-    if(T.k==='dish'){for(const [i,u] of Object.entries(menuT().dish[T.id]||{}))e[i]=Math.round(u*q*1e4)/1e4}
+    if(T.k==='dish'){for(const [i,u] of Object.entries(meatUse(menuT().dish[T.id]||{},S.today)))e[i]=Math.round(u*q*1e4)/1e4}
     else{const o=S.orders.find(x=>x.id===T.id);const L=S.mgr?ordEst(o):null;const p=S.mgr?L&&{id:L.it.id,per:L.per}:((S.pub||{}).items||[]).find(x=>x.oid===T.id);if(p)e[p.id]=Math.round(q*p.per*1e4)/1e4}
     b.disabled=true;const ok=await addWaste({kind:S.wKind,[T.k]:T.id,n:T.n,q,qt:npTxt(),e,...(m?{memo:m}:{})});b.disabled=false;if(ok){close();render();toast(W_KIND[S.wKind]+' 적었어요 · '+T.n)}},
   async wDel(b){if(await delWaste(b.dataset.id)){render();toast('지웠어요')}},
@@ -1960,10 +2009,20 @@ const A={
     const ok=await vgFlush()&&await vgWrite(d,{sent:off?null:{at:Date.now(),by:who()||'',etc:vgEtc(d),l:vgRows(d).map(x=>({id:x.id,n:x.n,q:x.q,u:x.u}))}});b.disabled=false;if(ok)toast(off?'완료를 취소했어요':vgName(d)+' 야채 발주 완료');render()},
   copyVendor(b){const t=vText(b.dataset.v);if(!t){toast('수량이 모두 0이에요');return}copy(t,vLabel(b.dataset.v)+' 발주 문구를 복사했어요. 카톡에 붙여넣으세요')},
   shareVendor(b){const t=vText(b.dataset.v);if(!t){toast('수량이 모두 0이에요');return}share(t,vLabel(b.dataset.v)+' 발주 문구를 복사했어요')},
+  meatEdit(){const Y=brYs();sheet('쌀국수 고기 g수·수율',`<h4 class="sh">한 그릇에 올리는 양 (삶은 후 g)</h4>${meatRows().map(({r,i})=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(r.name)}</span><input class="qty" type="number" inputmode="decimal" min="0" data-mg="${esc(r.id)}" value="${esc(String(i.q))}" aria-label="${esc(r.name)} 삶은 후 g"></div>`).join('')}
+    <h4 class="sh">차돌양지 삶기 전·후 무게 (g)</h4><div class="two"><div><label for="mraw">생고기</label><input class="f" id="mraw" type="number" inputmode="decimal" min="0" placeholder="예: 5000"></div><div><label for="mck">삶은 후</label><input class="f" id="mck" type="number" inputmode="decimal" min="0" placeholder="예: 3300"></div></div>
+    ${Y.map(y=>`<div class="ing"><span>${esc(mdS(y.d))} ${Number(y.raw).toLocaleString('ko-KR')}g → ${Number(y.ck).toLocaleString('ko-KR')}g</span><b>${(y.ck/y.raw*100).toFixed(1)}% <button class="ghost" data-a="meatYDel" data-t="${y.at}">지우기</button></b></div>`).join('')}
+    <label for="mfrom">차돌양지를 쓰기 시작한 날</label><input class="f" id="mfrom" type="date" value="${esc(brFrom())}"><p class="mute">이날부터 판매한 쌀국수 고기를 차돌양지 재고에서 빼요. 아롱사태를 먼저 다 쓰면 차돌양지를 처음 삶은 날로 바꿔 주세요.</p>
+    <div class="act"><button class="btn pri" style="flex:1" data-a="meatSave">저장</button></div>`)},
+  async meatSave(b){const raw=Number(v('mraw')),ck=Number(v('mck')),from=v('mfrom');if((v('mraw')||v('mck'))&&!(raw>0&&ck>0&&ck<raw)){toast('생고기와 삶은 후 무게를 둘 다 넣어 주세요 (삶은 후가 더 가벼워야 해요)');return}
+    const G=[...document.querySelectorAll('[data-mg]')].map(e=>({id:e.dataset.mg,q:Number(e.value)}));if(G.some(g=>!(g.q>0&&g.q<1000))){toast('한 그릇 g수를 확인해 주세요');return}if(!/^\d{4}-\d{2}-\d{2}$/.test(from)){toast('날짜를 넣어 주세요');return}
+    b.disabled=true;for(const g of G){const r=S.recipes.find(x=>x.id===g.id);const i=r&&(r.ing||[]).find(z=>ckMeat(String(z.n)));if(!i||Number(i.q)===g.q)continue;if(!await put('recipes',r.id,{...stripId(r),ing:r.ing.map(z=>z===i?{...z,q:typeof z.q==='number'?g.q:String(g.q)}:z)})){b.disabled=false;return}}
+    const ok=await putCfg({brisketFrom:from,...(raw?{brisketYs:[...brYs(),{d:S.today,at:Date.now(),raw,ck}]}:{})});b.disabled=false;if(ok){close();render();toast('저장했어요')}},
+  async meatYDel(b){if(await putCfg({brisketYs:brYs().filter(y=>String(y.at)!==b.dataset.t)})){A.meatEdit();render()}},
   menuCost(b){const r=(S.recipes||[]).find(x=>x.id===b.dataset.id);if(!r)return;const price=Number(String(r.price||'').replace(/[^\d]/g,''));let tot=0;
     const rows=(r.ing||[]).map(i=>{const c=lineCost(i,price);const a=ingAmt(i);const src=/인분/.test(String(i.u||''))?'메뉴 원가':/자체제조/.test(i.n)?'자체제조 배치':priceOf(i.n)?'엑셀 단가':/방울/.test(String(i.u||''))?'몇 방울이라 0원':priceLike(i.n)?'엑셀 단가(비슷한 이름)':c!=null?'가계부':'';if(c)tot+=c;return {n:i.n,a,c,src,i}}).sort((x,y)=>(y.c||0)-(x.c||0));let dtot=0;DL=true;try{for(const i of r.ing||[]){const c=lineCost(i,price);if(c)dtot+=c}}finally{DL=false}const hasD=Math.round(dtot)!==Math.round(tot);
-    sheet(esc(r.name)+' 원가',`<p class="mute">판매가 ${won(price)} · ${hasD?'매장 ':''}원가 ${won(Math.round(tot))} (${price?Math.round(tot/price*100):0}%)${hasD?` · 배달 원가 ${won(Math.round(dtot))} (${price?Math.round(dtot/price*100):0}%)`:''}</p>${(()=>{const m=menuCosts0().find(z=>z.id===r.id);if(!m)return '';const R=realMargin(m);const F=feeDoc();const line=(a,b)=>`<div class="ing"><span>${a}</span><b>${b}</b></div>`;return `${m.rate>COST_WARN?'<span class="ttag">원가율 35% 초과</span>':''}<details class="pm"><summary><b>배달 실마진</b><b>${won(R.left)} (${Math.round(R.rate*100)}%)</b></summary>${line((R.store?'매장 판매가 (배달가 모름)':'배달 판매가'),won(R.P))}${line('식자재','−'+won(R.food))}${line('용기·젓가락',R.pk==null?'모름':'−'+won(R.pk))}${line('수수료',isNum(F.comm)||isNum(F.pg)?'−'+won(R.fee):'미설정')}${line('배달비',isNum(F.deliv)?'−'+won(R.deliv):'미설정')}${line('봉투·수저 등',isNum(F.etc)?'−'+won(R.etc):'미설정')}<div class="two"><div><label for="dfp">배달 판매가</label><input class="f" id="dfp" type="number" inputmode="numeric" value="${esc((F.dp||{})[r.name]??'')}" placeholder="${R.P}"></div><div><label for="dfk">용기값 합계</label><input class="f" id="dfk" type="number" inputmode="numeric" value="${esc((F.pk||{})[r.name]??'')}" placeholder="${R.pk==null?'모름':Math.round(R.pk)}"></div></div><div class="act"><button class="btn sm" data-a="dishFee" data-n="${esc(r.name)}">이 메뉴 값 저장</button><button class="btn sm" data-a="feeEdit">수수료 설정</button></div></details>`})()}${rows.map(x=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(x.n)}${(()=>{const u=riseOf(x.n);return u?' '+upTag(u):''})()}<br><span class="mute" style="font-size:12px">${x.a?x.a.q+x.a.u:''}${hasDq(x.i)?' (배달 '+esc(String(x.i.dq))+esc(x.i.u||'')+')':''}${x.src?' · '+x.src:''}</span></span><b>${x.c==null?'<span style="color:#b45309">단가 없음</span><br><span class="mute" style="font-size:11px;font-weight:400">'+esc(missWhy(x.i))+'</span>':won(Math.round(x.c))}${x.c&&tot?`<br><span class="mute" style="font-size:12px;font-weight:400">${Math.round(x.c/tot*100)}%</span>`:''}</b></div>`).join('')}
-    ${Object.entries(S.bWarn||{}).map(([bn,w])=>`<p style="margin-top:10px;color:#b45309">⚠ ${esc(bn)}: 배치 재료로 계산하면 1ml(g)당 ${Math.round(w.per)}원이 나와서 엑셀 단가 ${w.xl.toFixed(1)}원으로 계산했어요. 단위가 이상해 보이는 줄: ${w.bad.map(l=>esc(l.n)+' '+esc(String(l.q))+esc(String(l.u||''))+' = '+won(Math.round(l.c))).join(', ')}</p>`).join('')}${rows.some(x=>/자체제조/.test(x.n))?`<p class="mute" style="margin-top:10px">자체제조 소스·육수는 1배치 재료비 ÷ 배치 양으로 계산해요. 쌀국수 육수는 40L 배치에 아롱사태 4.46kg(약 10만 원)이 들어가서, 그릇에 올라가는 고기값이 육수 값에 포함돼 있어요.</p>`:''}`)},
+    sheet(esc(r.name)+' 원가',`<p class="mute">판매가 ${won(price)} · ${hasD?'매장 ':''}원가 ${won(Math.round(tot))} (${price?Math.round(tot/price*100):0}%)${hasD?` · 배달 원가 ${won(Math.round(dtot))} (${price?Math.round(dtot/price*100):0}%)`:''}</p>${(()=>{const m=menuCosts0().find(z=>z.id===r.id);if(!m)return '';const R=realMargin(m);const F=feeDoc();const line=(a,b)=>`<div class="ing"><span>${a}</span><b>${b}</b></div>`;return `${m.rate>COST_WARN?'<span class="ttag">원가율 35% 초과</span>':''}<details class="pm"><summary><b>배달 실마진</b><b>${won(R.left)} (${Math.round(R.rate*100)}%)</b></summary>${line((R.store?'매장 판매가 (배달가 모름)':'배달 판매가'),won(R.P))}${line('식자재','−'+won(R.food))}${line('용기·젓가락',R.pk==null?'모름':'−'+won(R.pk))}${line('수수료',isNum(F.comm)||isNum(F.pg)?'−'+won(R.fee):'미설정')}${line('배달비',isNum(F.deliv)?'−'+won(R.deliv):'미설정')}${line('봉투·수저 등',isNum(F.etc)?'−'+won(R.etc):'미설정')}<div class="two"><div><label for="dfp">배달 판매가</label><input class="f" id="dfp" type="number" inputmode="numeric" value="${esc((F.dp||{})[r.name]??'')}" placeholder="${R.P}"></div><div><label for="dfk">용기값 합계</label><input class="f" id="dfk" type="number" inputmode="numeric" value="${esc((F.pk||{})[r.name]??'')}" placeholder="${R.pk==null?'모름':Math.round(R.pk)}"></div></div><div class="act"><button class="btn sm" data-a="dishFee" data-n="${esc(r.name)}">이 메뉴 값 저장</button><button class="btn sm" data-a="feeEdit">수수료 설정</button></div></details>`})()}${rows.map(x=>`<div class="row" style="padding:6px 0"><span class="grow">${esc(x.n)}${(()=>{const u=riseOf(x.n);return u?' '+upTag(u):''})()}<br><span class="mute" style="font-size:12px">${x.a?x.a.q+x.a.u:''}${hasDq(x.i)?' (배달 '+esc(String(x.i.dq))+esc(x.i.u||'')+')':''}${ckMeat(String(x.n))?' · 생고기 약 '+Math.round(rawMeat(x.i))+'g':''}${x.src?' · '+x.src:''}</span></span><b>${x.c==null?'<span style="color:#b45309">단가 없음</span><br><span class="mute" style="font-size:11px;font-weight:400">'+esc(missWhy(x.i))+'</span>':won(Math.round(x.c))}${x.c&&tot?`<br><span class="mute" style="font-size:12px;font-weight:400">${Math.round(x.c/tot*100)}%</span>`:''}</b></div>`).join('')}
+    ${Object.entries(S.bWarn||{}).map(([bn,w])=>`<p style="margin-top:10px;color:#b45309">⚠ ${esc(bn)}: 배치 재료로 계산하면 1ml(g)당 ${Math.round(w.per)}원이 나와서 엑셀 단가 ${w.xl.toFixed(1)}원으로 계산했어요. 단위가 이상해 보이는 줄: ${w.bad.map(l=>esc(l.n)+' '+esc(String(l.q))+esc(String(l.u||''))+' = '+won(Math.round(l.c))).join(', ')}</p>`).join('')}${rows.some(x=>/자체제조/.test(x.n))?`<p class="mute" style="margin-top:10px">자체제조 소스·육수는 1배치 재료비 ÷ 배치 양으로 계산해요. 쌀국수 고기는 육수 값에 넣지 않고 그릇마다 삶은 후 무게로 따로 계산해요.</p>`:''}`)},
   silsaDayPick(){sheet('주간 실사 요일',`<p class="mute">이 요일에 실사할 품목을 알려 줘요.</p><div style="display:grid;grid-template-columns:repeat(7,1fr);gap:6px">${[...WK].map((w,i)=>`<button class="btn sm ${i===silsaDay()?'pri':''}" data-a="silsaDaySet" data-d="${i}">${w}</button>`).join('')}</div>`)},
   async silsaDaySet(b){if(await putCfg({silsaDay:Number(b.dataset.d)})){close();toast('매주 '+WK[Number(b.dataset.d)]+'요일로 바꿨어요')}},
   short(b){setPend(b.dataset.id,{s:!shortVal(b.dataset.id)});render()},

@@ -134,7 +134,7 @@ function appCtx_() {
     pricesDoc: P, prices: Object.assign({}, P.items || {}), estIds: est.map(d => d.id) };
   return CTX_;
 }
-const LED_ALIAS_ = [[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i, 'i032'], [/식용유|대두유|콩기름/, 'i065'], [/깐풍기/, 'i092']];
+const LED_ALIAS_ = [[/후라이드\s*갈릭|fried\s*garlic|튀긴\s*마늘|toi\s*phi/i, 'i032'], [/식용유|대두유|콩기름/, 'i065'], [/깐풍기/, 'i092'], [/^(?!.*(?:아롱|사태|스지)).*(?:차돌\s*양지|KILCOY)/i, 'i084b']];
 function lcs_(a, b) { let m = 0; for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length; j++) { let k = 0; while (a[i + k] && a[i + k] === b[j + k]) k++; if (k > m) m = k; } return m; }
 const NOT_STOCK_ = /김밥말이|젓가락|에스지/;   // 앱 index.html NOT_STOCK과 같게
 // 카스 0.0(무알콜 330ml)은 일반 카스와 따로 (앱 CASS0·drinkQty와 같게)
@@ -146,6 +146,21 @@ function drinkQty_(q, box) {
   if (c) return b && +b[1] > 1 && +c[1] === box ? b[1] * box : +c[1];
   if (b) return b[1] * box;
   const m = s.match(/-?[\d.]+/); const n = m ? +m[0] : 1; return Math.abs(n) >= box ? n : n * box;
+}
+// 차돌양지(KILCOY·호주산). 앱 BRIS·brisQty와 같게. KILCOY는 상표라 아롱사태·스지가 같이 적힌 줄은 빼요
+const BRIS_ = /^(?!.*(?:아롱|사태|스지)).*(?:차돌\s*양지|KILCOY)/i;
+function isBris_(x) { return /차돌\s*양지/.test(String(x.name || '')); }
+function brisQty_(q, n, box) {   // 박스 무게가 매번 달라서 수량 칸에 kg가 없으면 품목명의 kg를 봐요
+  q = String(q == null ? '' : q).replace(/,/g, '');
+  const w = x => { const m = String(x || '').replace(/,/g, '').match(/(-?[\d.]+)\s*(kg|k(?![a-z])|g(?![a-z]))\s*(?:[x×*]\s*(\d+)(?![\d.]))?/i); return m ? m[1] * (/^k/i.test(m[2]) ? 1 : .001) * (m[3] ? +m[3] : 1) : null; };
+  const a = w(q); if (a != null) return a;
+  const m = q.match(/-?[\d.]+/), c = m ? +m[0] : 1, b = w(n);
+  if (b != null) return Math.abs(c - b) < .01 || c % 1 || Math.abs(c) >= 5 ? c : c * b;
+  return /박스|상자|box/i.test(q) || (!(c % 1) && Math.abs(c) < 5) ? c * (Number(box) || 1) : c;
+}
+function estHit_(x, n) {   // 예상 재고 품목 x가 가계부 품목명 n과 맞는지
+  const kw = (x.match || []).filter(Boolean).some(k => n.indexOf(k) >= 0);
+  return isBris_(x) ? BRIS_.test(n) || (kw && !/아롱|사태|스지/.test(n)) : !BRIS_.test(n) && kw;
 }
 function ledOrd_(orders, n) {
   if (NOT_STOCK_.test(String(n || ''))) return null;
@@ -164,7 +179,8 @@ function ledOrd_(orders, n) {
     if (l > best) { best = l; hit = [o]; } else if (l === best) hit.push(o); });
   return hit.length === 1 ? hit[0] : null;
 }
-function ordQty_(o, q) {
+function ordQty_(o, q, n0) {
+  if (isBris_(o)) return brisQty_(q, n0, 20);
   const bx = DRINK_BOX_[o.id], un = String(o.unit || '').replace(/\(.*\)/, '').trim();
   if (bx && /^(개|캔|병|박스)$/.test(un)) return drinkQty_(q, bx) / (un === '박스' ? bx : 1);
   const s = String(q || '').replace(/,/g, ''); const m = s.match(/-?[\d.]+/); if (!m) return 1; const n = +m[0];
@@ -184,9 +200,9 @@ function round_(x) { return Math.round(x * 100) / 100; }
 function stockOf_(ctx, i) {
   const r = { n: i.n };
   const o = ledOrd_(ctx.orders, i.n);
-  if (o) r.stock = { item: o.name, add: round_(ordQty_(o, i.q)), unit: o.unit || '' };
-  const e = NOT_STOCK_.test(String(i.n)) ? [] : ctx.est.filter(x => CASS0_.test(String(i.n)) ? x.id === 'ed11' : x.id !== 'ed11' && (x.match || []).filter(Boolean).some(k => String(i.n).indexOf(k) >= 0));
-  if (e.length) r.estimate = e.map(x => ({ item: x.name, add: round_(estParse_(i.q, x)), unit: x.unit || '' }));
+  if (o) r.stock = { item: o.name, add: round_(ordQty_(o, i.q, i.n)), unit: o.unit || '' };
+  const e = NOT_STOCK_.test(String(i.n)) ? [] : ctx.est.filter(x => CASS0_.test(String(i.n)) ? x.id === 'ed11' : x.id !== 'ed11' && estHit_(x, String(i.n)));
+  if (e.length) r.estimate = e.map(x => ({ item: x.name, add: round_(isBris_(x) ? brisQty_(i.q, i.n, x.box) : estParse_(i.q, x)), unit: x.unit || '' }));
   if (!o && !e.length) r.stock = 'unmatched';
   return r;
 }
@@ -196,6 +212,7 @@ function priceKey_(prices, name) {
   const k = nrmP_(name); if (k.length < 2) return null;
   const keys = Object.keys(prices).filter(m => CASS0_.test(m) === CASS0_.test(String(name || '')));   // 카스 0.0 단가와 일반 카스 단가를 섞지 않아요
   if (CASS0_.test(String(name || '')) && keys.length === 1) return keys[0];
+  if (BRIS_.test(String(name || ''))) { const b = keys.filter(m => /차돌\s*양지/.test(m)); if (b.length === 1) return b[0]; }
   const ex = keys.filter(m => nrmP_(m) === k); if (ex.length === 1) return ex[0];
   const c = keys.filter(m => { const b = nrmP_(m); return b.length >= 2 && (k.indexOf(b) >= 0 || b.indexOf(k) >= 0); });
   return c.length === 1 ? c[0] : null;
