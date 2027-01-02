@@ -179,7 +179,18 @@ function ledOrd_(orders, n) {
     if (l > best) { best = l; hit = [o]; } else if (l === best) hit.push(o); });
   return hit.length === 1 ? hit[0] : null;
 }
+// 타이거새우 15미 → 마리. 명세서 1박스 = 10kg(150마리), 작은박스 = 1kg(15마리). 앱 shrimpQty와 같게
+function shrimpQty_(q) {
+  const s = String(q || '').replace(/,/g, ''); let m;
+  if ((m = s.match(/(-?[\d.]+)\s*마리/))) return +m[1];
+  if ((m = s.match(/(-?[\d.]+)\s*작은\s*박스/) || s.match(/작은\s*박스\s*(-?[\d.]+)/))) return m[1] * 15;
+  if ((m = s.match(/(-?[\d.]+)\s*(?:개|ea)/i))) return +m[1];
+  const b = s.match(/(-?[\d.]+)\s*(?:큰\s*)?(?:박스|box)/i), k = s.match(/(-?[\d.]+)\s*(kg|k(?![a-z])|g(?![a-z]))\s*(?:[x×*]\s*(\d+))?/i);
+  if (k) { const kg = k[1] * (/^k/i.test(k[2]) ? 1 : .001) * (k[3] ? +k[3] : 1); return b && Math.abs(b[1]) > 1 && kg === 10 ? b[1] * 150 : kg * 15 * (b && b[1] < 0 && kg > 0 ? -1 : 1); }
+  m = s.match(/-?[\d.]+/); return (m ? +m[0] : 1) * 150;
+}
 function ordQty_(o, q, n0) {
+  if (o.id === 'i085') return shrimpQty_(q) / (/작은\s*박스|15\s*(?:미|마리)/.test(String(o.unit || '')) ? 15 : 1);
   if (isBris_(o)) return brisQty_(q, n0, 20);
   const bx = DRINK_BOX_[o.id], un = String(o.unit || '').replace(/\(.*\)/, '').trim();
   if (bx && /^(개|캔|병|박스)$/.test(un)) return drinkQty_(q, bx) / (un === '박스' ? bx : 1);
@@ -190,6 +201,7 @@ function ordQty_(o, q, n0) {
   return n;
 }
 function estParse_(q, it) {
+  if (it.id === 'e05' && it.unit !== 'kg') return shrimpQty_(q);
   if (/^ed\d\d$/.test(it.id) && Number(it.box) > 1) return drinkQty_(q, Number(it.box));
   const s = String(q || '').replace(/,/g, ''); let m;
   if (it.unit === 'kg') { if ((m = s.match(/(-?[\d.]+)\s*(kg|k(?![a-z]))/i))) return +m[1]; if ((m = s.match(/(-?[\d.]+)\s*g(?![a-z])/i))) return m[1] / 1000; }
