@@ -1,4 +1,4 @@
-const C='vn-v120',LIB='vn-lib';const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','firebase-config.js'];
+const C='vn-v121',LIB='vn-lib';const FILES=['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png','firebase-config.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C&&k!==LIB).map(k=>caches.delete(k)))));self.clients.claim()});
 /* 앱 파일은 새것 먼저. 인터넷이 약해서 3초 안에 안 오면 저장해 둔 것으로 열고, 새것은 뒤에서 받아 다음에 써요.
